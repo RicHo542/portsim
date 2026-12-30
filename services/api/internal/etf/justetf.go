@@ -254,15 +254,18 @@ func holdingRows(html string) ([]model.ETFHolding, float64) {
 	return out, total
 }
 
-func parseAsOf(html string) string {
+// parseAsOf extracts the holdings reference date from the profile page. It
+// deliberately does not substitute today's date when the marker is missing or
+// unparseable: a missing date means the page did not render as expected.
+func parseAsOf(page string) (string, bool) {
 	re := regexp.MustCompile(`(?s)data-testid="tl_etf-holdings_reference-date"[^>]*>(.*?)</`)
-	text := cleanText(firstGroup(re, html))
+	text := cleanText(firstGroup(re, page))
 	if m := dateRe.FindString(text); m != "" {
 		if t, err := time.Parse("02/01/2006", m); err == nil {
-			return t.Format("2006-01-02")
+			return t.Format("2006-01-02"), true
 		}
 	}
-	return time.Now().UTC().Format("2006-01-02")
+	return "", false
 }
 
 func (c *Client) fetchPage(ctx context.Context, isin string) (string, string, error) {
@@ -334,26 +337,37 @@ func parseProfile(html string) *Profile {
 	return p
 }
 
-// Fetch downloads and parses the public justETF profile for an ISIN.
+// Fetch downloads and parses the public justETF profile for an ISIN. A page
+// that does not parse into a complete, consistent snapshot is rejected so it
+// can never overwrite the last good snapshot.
 func (c *Client) Fetch(ctx context.Context, isin string) (*model.ETFSnapshot, error) {
-	html, sourceURL, err := c.fetchPage(ctx, isin)
+	isin = strings.ToUpper(strings.TrimSpace(isin))
+	page, sourceURL, err := c.fetchPage(ctx, isin)
 	if err != nil {
 		return nil, err
 	}
+	return parseSnapshot(page, isin, sourceURL)
+}
 
-	countries := exposureRows(html, "countries")
-	sectors := exposureRows(html, "sectors")
-	holdings, holdingsCoverage := holdingRows(html)
-	if len(countries) == 0 && len(sectors) == 0 && len(holdings) == 0 {
-		return nil, errors.New("justETF page contained no holdings data")
-	}
-	exposures := append(countries, sectors...)
-	return &model.ETFSnapshot{
-		AsOfDate:         parseAsOf(html),
+// parseSnapshot turns a justETF profile page into a snapshot and validates it.
+func parseSnapshot(page, isin, sourceURL string) (*model.ETFSnapshot, error) {
+	countries := exposureRows(page, "countries")
+	sectors := exposureRows(page, "sectors")
+	holdings, holdingsCoverage := holdingRows(page)
+	asOf, _ := parseAsOf(page)
+	exposures := make([]model.ETFExposureValue, 0, len(countries)+len(sectors))
+	exposures = append(exposures, countries...)
+	exposures = append(exposures, sectors...)
+	snapshot := &model.ETFSnapshot{
+		AsOfDate:         asOf,
 		Source:           "justetf",
 		SourceURL:        sourceURL,
 		HoldingsCoverage: holdingsCoverage,
 		Holdings:         holdings,
 		Exposures:        exposures,
-	}, nil
+	}
+	if err := validateSnapshot(snapshot, isin, page); err != nil {
+		return nil, err
+	}
+	return snapshot, nil
 }

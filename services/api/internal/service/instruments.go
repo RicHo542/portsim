@@ -315,19 +315,7 @@ func (s *Service) ingestSupplementary(ctx context.Context, in *model.Instrument,
 		}
 	}
 	if in.Kind == "etf" {
-		if in.ISIN == "" {
-			warnings = append(warnings, fmt.Sprintf("%s has no ISIN and no matching justETF fund was found by ticker (US-domiciled funds are not covered by justETF). Use Edit on the Data page to add an ISIN manually, or import a composition CSV.", in.Symbol))
-		} else {
-			snapshot, err := s.ETF.Fetch(ctx, in.ISIN)
-			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("justETF composition unavailable for %s (%s): %v", in.Symbol, in.ISIN, err))
-			} else {
-				snapshot.InstrumentID = in.ID
-				if _, err := s.Store.SaveSnapshot(ctx, *snapshot); err != nil {
-					warnings = append(warnings, fmt.Sprintf("Could not save ETF composition for %s: %v", in.Symbol, err))
-				}
-			}
-		}
+		warnings = append(warnings, s.refreshComposition(ctx, in)...)
 	}
 	return warnings
 }

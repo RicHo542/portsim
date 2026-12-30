@@ -155,7 +155,8 @@ func TestParseCompositionFixture(t *testing.T) {
 	}
 	closeTo(t, "holdings coverage", coverage, 0.1085)
 
-	if got := parseAsOf(fixtureHTML); got != "2026-10-30" {
-		t.Fatalf("as-of date = %s, want 2026-10-30", got)
+	got, ok := parseAsOf(fixtureHTML)
+	if !ok || got != "2026-10-30" {
+		t.Fatalf("as-of date = %q (ok=%v), want 2026-10-30", got, ok)
 	}
 }

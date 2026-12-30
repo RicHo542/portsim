@@ -255,17 +255,9 @@ func (s *Service) UpdateInstrumentISIN(ctx context.Context, id, isin string, con
 	warnings := make([]string, 0)
 	if in.Kind == "etf" {
 		if check.Found {
-			snapshot, err := s.ETF.Fetch(ctx, isin)
-			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("justETF composition unavailable for %s (%s): %v", in.Symbol, isin, err))
-			} else {
-				snapshot.InstrumentID = in.ID
-				if _, err := s.Store.SaveSnapshot(ctx, *snapshot); err != nil {
-					warnings = append(warnings, fmt.Sprintf("Could not save ETF composition for %s: %v", in.Symbol, err))
-				}
-			}
+			warnings = append(warnings, s.refreshComposition(ctx, in)...)
 		} else {
-			warnings = append(warnings, fmt.Sprintf("ISIN saved, but justETF composition could not be loaded for %s (%s): %s", in.Symbol, isin, check.Error))
+			warnings = append(warnings, fmt.Sprintf("ISIN saved, but justETF composition could not be loaded for %s (%s): %s; %s.", in.Symbol, isin, check.Error, s.retainedSnapshotClause(ctx, in.ID)))
 		}
 	}
 	fresh, err := s.Store.GetInstrument(ctx, id)

@@ -293,7 +293,7 @@ export default function DataPage() {
             <Stack spacing={1.4} sx={{ mt: 1.5 }}>
               {[
                 ["Prices & FX", "Yahoo Finance daily charts are stored locally. Adjustments make total return include distributions where the provider replaces the series. Latest quotes can be delayed or previous-close."],
-                ["ETF composition", "justETF public profiles supply countries, sectors and the top 10 holdings with an as-of date. Portsim resolves an ETF's ISIN from justETF by ticker when needed, and the edit action on each row lets you add or verify an ISIN manually. Company look-through is deliberately shown as partial coverage."],
+                ["ETF composition", "justETF public profiles supply countries, sectors and the top 10 holdings with an as-of date. Portsim resolves an ETF's ISIN from justETF by ticker when needed, and the edit action on each row lets you add or verify an ISIN manually. Pages are validated before saving; a failed refresh keeps the last good snapshot and reports its as-of date. Company look-through is deliberately shown as partial coverage."],
                 ["Missing coverage", "If automated composition is incomplete, import a CSV snapshot below. Unclassified weights are never hidden or renormalised away."],
                 ["Refresh cadence", "History is fetched when an instrument is added and refreshed on demand here. Nothing is streamed in the background; timestamps show how fresh every view is."],
               ].map(([title, text]) => (

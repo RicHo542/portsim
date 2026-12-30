@@ -12,7 +12,7 @@ DATABASE_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(DB_
 CHROME_PATH ?=
 
 .PHONY: help install db-up docker-up docker-down docker-logs docker-ps psql reset-data \
-	api web web-build web-dev dev seed test test-go test-web typecheck build fmt tidy clean smoke
+	api web web-build web-dev dev seed test test-go test-web test-live refresh-justetf-fixtures typecheck build fmt tidy clean smoke
 
 help:
 	@echo "Portsim — common commands"
@@ -34,6 +34,8 @@ help:
 	@echo "  make web-build     Bundle the browser client with Bun (no Vite)"
 	@echo ""
 	@echo "  make test          Run Go tests and Bun tests"
+	@echo "  make test-live     Hit live justETF profiles to detect page drift (needs network)"
+	@echo "  make refresh-justetf-fixtures  Re-download saved justETF parser fixtures (review before committing)"
 	@echo "  make typecheck     TypeScript type check for the web app"
 	@echo "  make build         Compile Go binaries and bundle the web client"
 	@echo "  make smoke         Browser smoke test — needs a running stack + Chrome (CHROME_PATH optional)"
@@ -97,6 +99,12 @@ test-go:
 
 test-web:
 	cd apps/web && bun test
+
+test-live:
+	cd services/api && JUSTETF_LIVE=1 go test ./internal/etf -run TestJustETFCompat -v
+
+refresh-justetf-fixtures:
+	./scripts/refresh-justetf-fixtures.sh
 
 typecheck:
 	cd apps/web && bun run typecheck
