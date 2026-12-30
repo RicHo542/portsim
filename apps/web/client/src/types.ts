@@ -1,4 +1,4 @@
-export type InstrumentKind = "stock" | "etf" | "cash";
+export type InstrumentKind = "stock" | "etf" | "other" | "cash";
 export type ProjectionWindowMode = "common" | "per_holding";
 
 export interface Instrument {

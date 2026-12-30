@@ -15,6 +15,16 @@ const html = (jsHref: string, cssHref: string | null) => `<!doctype html>
     <meta name="description" content="Portsim — ETF and stock portfolio simulation, exposure and rebalancing." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e7c66'/%3E%3Cpath d='M14 44 L26 30 L35 37 L50 19' stroke='white' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='19' r='4.5' fill='%23f4c76b'/%3E%3C/svg%3E" />
     <title>Portsim — Portfolio Simulator</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("portsim.theme-mode");
+          var mode = saved === "light" || saved === "dark" ? saved : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          document.documentElement.dataset.theme = mode;
+          document.documentElement.style.colorScheme = mode;
+        } catch (e) {}
+      })();
+    </script>
     ${cssHref ? `<link rel="stylesheet" href="${cssHref}" />` : ""}
   </head>
   <body>

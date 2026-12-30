@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import { fmtDate, fmtYears } from "../format";
+import { useAppTokens } from "../theme";
 
 interface Props {
   label?: string;
@@ -25,6 +27,8 @@ export default function CommonTimeframeNote({
   tone = "default",
   children,
 }: Props) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
   if (!startDate || !endDate) return null;
   const warning = tone === "warning";
   return (
@@ -38,8 +42,8 @@ export default function CommonTimeframeNote({
         py: 1,
         borderRadius: 1.25,
         border: "1px solid",
-        borderColor: warning ? "rgba(232,163,61,0.45)" : "divider",
-        bgcolor: warning ? "rgba(232,163,61,0.06)" : "rgba(247,250,249,0.78)",
+        borderColor: warning ? alpha(theme.palette.secondary.main, 0.45) : "divider",
+        bgcolor: warning ? alpha(theme.palette.secondary.main, 0.06) : tokens.surfaceMuted,
       }}
     >
       <CalendarMonthOutlinedIcon

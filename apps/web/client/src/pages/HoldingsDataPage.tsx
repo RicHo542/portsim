@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import { alpha, useTheme } from "@mui/material/styles";
 import { fetchHoldingOverview } from "../api";
 import type { PortfolioHolding, ProjectionWindowMode } from "../types";
 import { fmtPct, fmtWeightPct, fmtYears, instrumentKindLabel } from "../format";
@@ -68,6 +69,7 @@ function HoldingAccordionRow({
   expanded: boolean;
   onToggle: (next: boolean) => void;
 }) {
+  const theme = useTheme();
   const inst = holding.instrument;
   const body = { lookbackYears, windowMode, growthOverrides };
   const requestKey = JSON.stringify(body);
@@ -160,7 +162,7 @@ function HoldingAccordionRow({
       disableGutters
       sx={{
         "&:before": { display: "none" },
-        borderColor: expanded ? "rgba(14,124,102,0.35)" : "divider",
+        borderColor: expanded ? alpha(theme.palette.primary.main, 0.35) : "divider",
       }}
     >
       <AccordionSummary

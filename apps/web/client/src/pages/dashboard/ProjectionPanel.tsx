@@ -22,6 +22,7 @@ import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import UndoRoundedIcon from "@mui/icons-material/UndoRounded";
 import type { EChartsOption } from "echarts";
+import { alpha, useTheme } from "@mui/material/styles";
 import { fetchProjection } from "../../api";
 import type { Portfolio, ProjectionRequest } from "../../types";
 import { fmtCompactMoney, fmtDate, fmtMoney, fmtPct, fmtYears, LOOKBACK_OPTIONS } from "../../format";
@@ -29,7 +30,7 @@ import EChart from "../../components/EChart";
 import StatCard from "../../components/StatCard";
 import { ErrorPanel, WarningsAlert } from "../../components/Feedback";
 import CommonTimeframeNote from "../../components/CommonTimeframeNote";
-import { POSITIVE } from "../../theme";
+import { chartTooltipStyle, useAppTokens, useChartTokens } from "../../theme";
 import type { PortfolioDraft } from "./draft";
 import GrowthAssumptionsTable from "./GrowthAssumptionsTable";
 import RangeOfOutcomes from "./RangeOfOutcomes";
@@ -63,6 +64,9 @@ export default function ProjectionPanel({
   saveError,
   savedNotice,
 }: Props) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
+  const chart = useChartTokens();
   const currency = draft.baseCurrency;
   const [overrideError, setOverrideError] = useState<string | null>(null);
   const [simAvailable, setSimAvailable] = useState<boolean | null>(null);
@@ -157,13 +161,11 @@ export default function ProjectionPanel({
         icon: "roundRect",
         itemWidth: 10,
         itemHeight: 10,
-        textStyle: { color: "#5B6D72", fontSize: 11 },
+        textStyle: { color: chart.legendText, fontSize: 11 },
       },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const params = raw as Array<{ axisValue: string; seriesName: string; value: number; marker: string }>;
           if (!params?.length) return "";
@@ -178,9 +180,9 @@ export default function ProjectionPanel({
         boundaryGap: false,
         data: points.map((p) => p.label),
         axisTick: { show: false },
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+        axisLine: { lineStyle: { color: chart.axisLine } },
         axisLabel: {
-          color: "#6B7C81",
+          color: chart.axisLabel,
           fontSize: 11,
           interval: Math.max(0, Math.floor(points.length / 8) - 1),
         },
@@ -188,8 +190,8 @@ export default function ProjectionPanel({
       yAxis: {
         type: "value",
         scale: false,
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, projectionCurrency) },
+        splitLine: { lineStyle: { color: chart.splitLine } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, projectionCurrency) },
       },
       series: [
         {
@@ -197,8 +199,8 @@ export default function ProjectionPanel({
           type: "line",
           data: points.map((p) => p.value),
           showSymbol: false,
-          lineStyle: { width: 2.4, color: POSITIVE },
-          itemStyle: { color: POSITIVE },
+          lineStyle: { width: 2.4, color: chart.positive },
+          itemStyle: { color: chart.positive },
           areaStyle: {
             color: {
               type: "linear",
@@ -207,8 +209,8 @@ export default function ProjectionPanel({
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: "rgba(14,124,102,0.2)" },
-                { offset: 1, color: "rgba(14,124,102,0.01)" },
+                { offset: 0, color: alpha(chart.positive, 0.2) },
+                { offset: 1, color: alpha(chart.positive, 0.01) },
               ],
             },
           },
@@ -220,14 +222,14 @@ export default function ProjectionPanel({
                 type: "line" as const,
                 data: points.map(() => targetAmount),
                 showSymbol: false,
-                lineStyle: { width: 1.6, type: "dashed" as const, color: "#E8A33D" },
-                itemStyle: { color: "#E8A33D" },
+                lineStyle: { width: 1.6, type: "dashed" as const, color: chart.accent },
+                itemStyle: { color: chart.accent },
               },
             ]
           : []),
       ],
     };
-  }, [data, projectionCurrency]);
+  }, [data, projectionCurrency, chart]);
 
   const setOverride = (instrumentId: string, raw: string, inputEl: HTMLInputElement, previous: number | undefined) => {
     const text = raw.trim().replace(",", ".");
@@ -334,10 +336,10 @@ export default function ProjectionPanel({
         <Box
           sx={{
             border: "1px solid",
-            borderColor: whatIfDirty ? "rgba(232,163,61,0.45)" : "divider",
+            borderColor: whatIfDirty ? alpha(theme.palette.secondary.main, 0.45) : "divider",
             borderRadius: 1.25,
             p: 2,
-            bgcolor: whatIfDirty ? "rgba(232,163,61,0.05)" : "rgba(247,250,249,0.75)",
+            bgcolor: whatIfDirty ? alpha(theme.palette.secondary.main, 0.05) : tokens.surfaceMuted,
           }}
         >
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
@@ -494,9 +496,9 @@ export default function ProjectionPanel({
             disableGutters
             sx={{
               border: "1px solid",
-              borderColor: valid ? "divider" : "rgba(232,163,61,0.45)",
+              borderColor: valid ? "divider" : alpha(theme.palette.secondary.main, 0.45),
               borderRadius: "8px !important",
-              bgcolor: valid ? "rgba(247,250,249,0.58)" : "rgba(232,163,61,0.05)",
+              bgcolor: valid ? tokens.surfaceMutedSoft : alpha(theme.palette.secondary.main, 0.05),
               "&:before": { display: "none" },
               overflow: "hidden",
             }}

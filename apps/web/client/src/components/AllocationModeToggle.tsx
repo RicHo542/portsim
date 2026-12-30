@@ -18,7 +18,7 @@ export default function AllocationModeToggle({ value, onChange, ariaLabel }: Pro
       }}
       aria-label={ariaLabel}
       sx={{
-        bgcolor: "#fff",
+        bgcolor: "background.paper",
         "& .MuiToggleButton-root": {
           px: 1.4,
           py: 0.45,

@@ -5,14 +5,16 @@ import type {
   EChartsOption,
 } from "echarts";
 import type { ProjectionPoint, SimulationResponse } from "../../types";
+import { alpha } from "@mui/material/styles";
 import { fmtCompactMoney, fmtMoney, fmtNumber, fmtPct } from "../../format";
-import { POSITIVE } from "../../theme";
+import { chartTooltipStyle, type ChartTokens } from "../../theme";
 
 export function fanChartOption(
   sim: SimulationResponse,
   deterministicSeries: ProjectionPoint[],
   currency: string,
   targetAmount: number,
+  chart: ChartTokens,
 ): EChartsOption {
   const points = sim.monthly;
   const labels = points.map((p) => p.label);
@@ -33,14 +35,12 @@ export function fanChartOption(
       icon: "roundRect",
       itemWidth: 10,
       itemHeight: 10,
-      textStyle: { color: "#5B6D72", fontSize: 11 },
+      textStyle: { color: chart.legendText, fontSize: 11 },
       data: ["Median", "Deterministic plan", ...(hasTarget ? ["Target"] : [])],
     },
     tooltip: {
       trigger: "axis",
-      backgroundColor: "rgba(11,34,38,0.94)",
-      borderWidth: 0,
-      textStyle: { color: "#fff", fontSize: 12 },
+      ...chartTooltipStyle(chart),
       formatter: (raw: unknown) => {
         const params = raw as Array<{ dataIndex: number }>;
         const i = params?.[0]?.dataIndex ?? -1;
@@ -66,9 +66,9 @@ export function fanChartOption(
       boundaryGap: false,
       data: labels,
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+      axisLine: { lineStyle: { color: chart.axisLine } },
       axisLabel: {
-        color: "#6B7C81",
+        color: chart.axisLabel,
         fontSize: 11,
         interval: Math.max(0, Math.floor(labels.length / 8) - 1),
       },
@@ -76,8 +76,8 @@ export function fanChartOption(
     yAxis: {
       type: "value",
       scale: false,
-      splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
-      axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, currency) },
+      splitLine: { lineStyle: { color: chart.splitLine } },
+      axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, currency) },
     },
     series: [
       {
@@ -100,7 +100,7 @@ export function fanChartOption(
         showSymbol: false,
         symbol: "none",
         lineStyle: { opacity: 0, width: 0 },
-        areaStyle: { color: "rgba(14,124,102,0.14)" },
+        areaStyle: { color: alpha(chart.positive, 0.14) },
         silent: true,
         tooltip: { show: false },
       },
@@ -124,7 +124,7 @@ export function fanChartOption(
         showSymbol: false,
         symbol: "none",
         lineStyle: { opacity: 0, width: 0 },
-        areaStyle: { color: "rgba(14,124,102,0.24)" },
+        areaStyle: { color: alpha(chart.positive, 0.24) },
         silent: true,
         tooltip: { show: false },
       },
@@ -134,8 +134,8 @@ export function fanChartOption(
         data: median,
         showSymbol: false,
         symbol: "none",
-        lineStyle: { width: 2.3, color: POSITIVE },
-        itemStyle: { color: POSITIVE },
+        lineStyle: { width: 2.3, color: chart.positive },
+        itemStyle: { color: chart.positive },
         z: 4,
       },
       {
@@ -144,8 +144,8 @@ export function fanChartOption(
         data: deterministic,
         showSymbol: false,
         symbol: "none",
-        lineStyle: { width: 1.6, type: "dashed", color: "#6B7C81" },
-        itemStyle: { color: "#6B7C81" },
+        lineStyle: { width: 1.6, type: "dashed", color: chart.deterministic },
+        itemStyle: { color: chart.deterministic },
         z: 3,
       },
       ...(hasTarget
@@ -156,8 +156,8 @@ export function fanChartOption(
               data: labels.map(() => targetAmount),
               showSymbol: false,
               symbol: "none",
-              lineStyle: { width: 1.5, type: "dashed" as const, color: "#E8A33D" },
-              itemStyle: { color: "#E8A33D" },
+              lineStyle: { width: 1.5, type: "dashed" as const, color: chart.accent },
+              itemStyle: { color: chart.accent },
               z: 2,
             },
           ]
@@ -166,7 +166,12 @@ export function fanChartOption(
   };
 }
 
-export function histogramOption(sim: SimulationResponse, currency: string, targetAmount: number): EChartsOption {
+export function histogramOption(
+  sim: SimulationResponse,
+  currency: string,
+  targetAmount: number,
+  chart: ChartTokens,
+): EChartsOption {
   const bins = sim.histogram;
   const first = bins[0];
   const last = bins[bins.length - 1];
@@ -202,7 +207,7 @@ export function histogramOption(sim: SimulationResponse, currency: string, targe
       type: "custom",
       data: bins.map((b) => [b.from, b.to, b.count]),
       encode: { x: [0, 1], y: 2, tooltip: [0, 1, 2] },
-      itemStyle: { color: "rgba(14,124,102,0.72)", borderColor: "rgba(7,94,76,0.55)", borderWidth: 0.5 },
+      itemStyle: { color: chart.histogramFill, borderColor: chart.histogramBorder, borderWidth: 0.5 },
       renderItem,
     },
   ];
@@ -216,11 +221,11 @@ export function histogramOption(sim: SimulationResponse, currency: string, targe
         silent: true,
         symbol: "none",
         animation: false,
-        lineStyle: { color: "#E8A33D", type: "dashed", width: 1.8 },
+        lineStyle: { color: chart.accent, type: "dashed", width: 1.8 },
         label: {
           formatter: `Target ${fmtCompactMoney(targetAmount, currency)}`,
           position: "insideEndTop",
-          color: "#8A5E15",
+          color: chart.windowLabel,
           fontSize: 10,
           fontWeight: 700,
         },
@@ -234,9 +239,7 @@ export function histogramOption(sim: SimulationResponse, currency: string, targe
     grid: { left: 8, right: 18, top: 22, bottom: 38, containLabel: true },
     tooltip: {
       trigger: "item",
-      backgroundColor: "rgba(11,34,38,0.94)",
-      borderWidth: 0,
-      textStyle: { color: "#fff", fontSize: 12 },
+      ...chartTooltipStyle(chart),
       formatter: (raw: unknown) => {
         const value = (raw as { value?: Array<number | string> }).value;
         if (!value) return "";
@@ -252,14 +255,14 @@ export function histogramOption(sim: SimulationResponse, currency: string, targe
       min: xMin,
       max: xMax,
       splitLine: { show: false },
-      axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
-      axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, currency) },
+      axisLine: { lineStyle: { color: chart.axisLine } },
+      axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, currency) },
     },
     yAxis: {
       type: "value",
       minInterval: 1,
-      splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
-      axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => fmtNumber(v, 0) },
+      splitLine: { lineStyle: { color: chart.splitLine } },
+      axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => fmtNumber(v, 0) },
     },
     series,
   };

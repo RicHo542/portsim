@@ -107,6 +107,7 @@ func (s *Service) Search(ctx context.Context, query string) ([]SearchItem, []str
 	}
 
 	yahooBySymbol := map[string]int{}
+	resolvedOther := false
 	remote, yahooErr := s.Yahoo.Search(ctx, lookup)
 	if yahooErr != nil {
 		warnings = append(warnings, "Yahoo symbol search is unavailable right now: "+yahooErr.Error())
@@ -121,17 +122,24 @@ func (s *Service) Search(ctx context.Context, query string) ([]SearchItem, []str
 				continue
 			}
 			item := SearchItem{Symbol: r.Symbol, Name: r.Name, Kind: r.Kind, Exchange: r.Exchange, ISIN: r.ISIN, Source: "yahoo"}
-			if isinQuery && r.Kind == "etf" {
+			if isinQuery && (r.Kind == "etf" || r.Kind == "other") {
 				// Yahoo does not return the ISIN in search results; attach the
-				// queried one so the chosen listing still loads justETF composition.
+				// queried one so the chosen listing still loads justETF composition
+				// (ETF) or keeps its ISIN metadata (other, e.g. ETCs).
 				item.ISIN = lookup
+			}
+			if r.Kind == "other" {
+				resolvedOther = true
 			}
 			out = append(out, item)
 			yahooBySymbol[sym] = len(out) - 1
 		}
 	}
 
-	if isinQuery {
+	// justETF resolves ETFs to exchange listings. Products typed as "other"
+	// (e.g. gold ETCs) are already resolved by the Yahoo search above and have
+	// no justETF fund composition, so skip the lookup and its ETF-specific warning.
+	if isinQuery && !resolvedOther {
 		profile, profileErr := s.ETF.Profile(ctx, lookup)
 		if profileErr != nil {
 			if len(out) == 0 {
@@ -195,7 +203,7 @@ func (s *Service) AddInstrument(ctx context.Context, req AddInstrumentRequest) (
 		return nil, nil, bad("ticker or symbol is required")
 	}
 	kind := strings.ToLower(strings.TrimSpace(req.Kind))
-	if kind != "stock" && kind != "etf" {
+	if kind != "stock" && kind != "etf" && kind != "other" {
 		kind = ""
 	}
 	isin := strings.ToUpper(strings.TrimSpace(req.ISIN))

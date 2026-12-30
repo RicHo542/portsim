@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Paper, Stack, Tooltip, Typography } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import { alpha } from "@mui/material/styles";
-import { POSITIVE, NEGATIVE } from "../theme";
+import { alpha, useTheme } from "@mui/material/styles";
+import { useAppTokens } from "../theme";
 
 interface StatCardProps {
   label: string;
@@ -15,15 +15,24 @@ interface StatCardProps {
 }
 
 export default function StatCard({ label, value, hint, tip, tone = "default", size = "md" }: StatCardProps) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
+  const chart = tokens.chart;
   const accent =
-    tone === "positive" ? POSITIVE : tone === "negative" ? NEGATIVE : tone === "accent" ? "#E8A33D" : "#0E7C66";
+    tone === "positive"
+      ? chart.positive
+      : tone === "negative"
+        ? chart.negative
+        : tone === "accent"
+          ? chart.accent
+          : theme.palette.primary.main;
   return (
     <Paper
       sx={{
         p: 2,
         borderRadius: 1.25,
-        border: "1px solid rgba(18,41,46,0.07)",
-        backgroundColor: "#FFFFFF",
+        border: `1px solid ${tokens.borderSubtle}`,
+        backgroundColor: "background.paper",
         minWidth: 0,
         position: "relative",
         overflow: "hidden",
@@ -65,7 +74,7 @@ export default function StatCard({ label, value, hint, tip, tone = "default", si
           letterSpacing: "-0.025em",
           fontSize: size === "sm" ? "1.2rem" : "1.55rem",
           lineHeight: 1.15,
-          color: tone === "positive" ? POSITIVE : tone === "negative" ? NEGATIVE : "text.primary",
+          color: tone === "positive" ? chart.positive : tone === "negative" ? chart.negative : "text.primary",
           overflowWrap: "anywhere",
         }}
       >

@@ -20,6 +20,7 @@ describe("format helpers", () => {
   test("misc helpers", () => {
     expect(instrumentKindLabel("etf")).toBe("ETF");
     expect(instrumentKindLabel("stock")).toBe("Stock");
+    expect(instrumentKindLabel("other")).toBe("Other");
     expect(instrumentKindLabel("cash")).toBe("Cash");
     expect(numOr("not-a-number", 5)).toBe(5);
     expect(numOr("12.5", 0)).toBe(12.5);

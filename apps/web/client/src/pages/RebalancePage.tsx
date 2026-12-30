@@ -25,7 +25,9 @@ import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import UndoRoundedIcon from "@mui/icons-material/UndoRounded";
+import { useTheme } from "@mui/material/styles";
 import { fetchPolicy, fetchRebalanceCheck, listInstruments, savePolicy, simulateRebalance } from "../api";
+import { instrumentKindStyle, useAppTokens } from "../theme";
 import type {
   ExposureConstraint,
   Instrument,
@@ -65,6 +67,8 @@ import {
 } from "./rebalance/rebalanceDraft";
 
 export default function RebalancePage() {
+  const theme = useTheme();
+  const tokens = useAppTokens();
   const { portfolio } = usePortfolioOutlet();
   const queryClient = useQueryClient();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -362,7 +366,7 @@ export default function RebalancePage() {
               border: "1px solid",
               borderColor: "divider",
               borderRadius: 1.25,
-              bgcolor: "rgba(247,250,249,0.6)",
+              bgcolor: tokens.surfaceMutedSoft,
             }}
           >
             <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 1.25 }}>
@@ -508,11 +512,10 @@ export default function RebalancePage() {
                                   fontSize: "0.6rem",
                                   fontWeight: 800,
                                   flexShrink: 0,
-                                  bgcolor: row.instrument.kind === "etf" ? "rgba(14,124,102,0.1)" : row.instrument.kind === "stock" ? "rgba(59,111,182,0.1)" : "rgba(18,41,46,0.07)",
-                                  color: row.instrument.kind === "etf" ? "primary.main" : row.instrument.kind === "stock" ? "#3B6FB6" : "text.secondary",
+                                  ...instrumentKindStyle(theme, row.instrument.kind),
                                 }}
                               >
-                                {row.instrument.kind === "etf" ? "ETF" : row.instrument.kind === "stock" ? "ST" : "CA"}
+                                {row.instrument.kind === "etf" ? "ETF" : row.instrument.kind === "stock" ? "ST" : row.instrument.kind === "other" ? "OT" : "CA"}
                               </Box>
                               <Box sx={{ minWidth: 0 }}>
                                 <Typography sx={{ fontWeight: 700, fontSize: "0.86rem", lineHeight: 1.25 }} noWrap>

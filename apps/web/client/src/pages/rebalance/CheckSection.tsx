@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import type { RebalanceCheckResponse } from "../../types";
 import { fmtDate, fmtMoney, fmtPct, fmtWeightPct } from "../../format";
+import { useAppTokens } from "../../theme";
 import { ErrorPanel, WarningsAlert } from "../../components/Feedback";
 import GuardrailList from "./GuardrailList";
 import { actionChipColor, fmtDriftPp } from "./rebalanceDraft";
@@ -44,6 +45,7 @@ export default function CheckSection({
   hasConstraints: boolean;
   guardrailsAvailable: boolean;
 }) {
+  const tokens = useAppTokens();
   return (
     <Paper sx={{ p: { xs: 2.25, md: 3 }, borderRadius: 1.5 }}>
       <Stack spacing={2}>
@@ -180,7 +182,7 @@ export default function CheckSection({
                 </Alert>
               ) : (
                 <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, mt: 1 }}>
-                  <Box sx={{ p: 2, borderRadius: 1.25, bgcolor: "rgba(247,250,249,0.9)", border: "1px solid", borderColor: "divider" }}>
+                  <Box sx={{ p: 2, borderRadius: 1.25, bgcolor: tokens.surfaceMutedStrong, border: "1px solid", borderColor: "divider" }}>
                     <Typography sx={{ fontWeight: 700, fontSize: "0.9rem", mb: 1 }}>Target mix</Typography>
                     <GuardrailList items={check.targetGuardrails} empty="No target guardrails evaluated." />
                     {check.targetExposureWarnings.length > 0 ? (
@@ -189,7 +191,7 @@ export default function CheckSection({
                       </Box>
                     ) : null}
                   </Box>
-                  <Box sx={{ p: 2, borderRadius: 1.25, bgcolor: "rgba(247,250,249,0.9)", border: "1px solid", borderColor: "divider" }}>
+                  <Box sx={{ p: 2, borderRadius: 1.25, bgcolor: tokens.surfaceMutedStrong, border: "1px solid", borderColor: "divider" }}>
                     <Typography sx={{ fontWeight: 700, fontSize: "0.9rem", mb: 1 }}>Current saved mix</Typography>
                     <GuardrailList items={check.currentGuardrails} empty="No current guardrails evaluated." />
                   </Box>

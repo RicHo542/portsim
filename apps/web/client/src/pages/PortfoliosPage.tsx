@@ -23,6 +23,7 @@ import CompareArrowsRoundedIcon from "@mui/icons-material/CompareArrowsRounded";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import { alpha, useTheme } from "@mui/material/styles";
 import {
   deletePortfolio,
   duplicatePortfolio,
@@ -41,6 +42,7 @@ const MAX_COMPARE = 4;
 type SortKey = "favorites" | "updated" | "name" | "start";
 
 export default function PortfoliosPage() {
+  const theme = useTheme();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string[]>([]);
@@ -166,8 +168,8 @@ export default function PortfoliosPage() {
             px: 2,
             py: 1.25,
             borderRadius: 1.25,
-            bgcolor: "rgba(14,124,102,0.06)",
-            border: "1px solid rgba(14,124,102,0.16)",
+            bgcolor: alpha(theme.palette.primary.main, 0.06),
+            border: `1px solid ${alpha(theme.palette.primary.main, 0.16)}`,
           }}
         >
           <Typography variant="body2" sx={{ fontWeight: 600 }}>

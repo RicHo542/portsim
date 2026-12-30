@@ -11,6 +11,7 @@ import {
 } from "@mui/material";
 import type { SimulationResponse } from "../../types";
 import { fmtCompactMoney, fmtDate, fmtMoney, fmtNumber, fmtPct, fmtYears } from "../../format";
+import { useAppTokens } from "../../theme";
 
 interface Props {
   open: boolean;
@@ -48,6 +49,7 @@ function MethodBlock({ title, children }: { title: string; children: ReactNode }
 }
 
 export default function BootstrapInfoDialog({ open, onClose, sim, currency, targetAmount, chance }: Props) {
+  const tokens = useAppTokens();
   return (
         <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
           <DialogTitle sx={{ pb: 1 }}>How the range of outcomes is calculated</DialogTitle>
@@ -65,7 +67,7 @@ export default function BootstrapInfoDialog({ open, onClose, sim, currency, targ
                     borderRadius: 1.25,
                     border: "1px solid",
                     borderColor: "divider",
-                    bgcolor: "rgba(247,250,249,0.9)",
+                    bgcolor: tokens.surfaceMutedStrong,
                   }}
                 >
                   <Typography variant="overline" color="text.secondary" sx={{ display: "block", lineHeight: 1.3 }}>

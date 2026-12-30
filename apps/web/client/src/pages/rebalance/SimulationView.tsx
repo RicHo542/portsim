@@ -1,13 +1,16 @@
 import { useMemo } from "react";
 import { Alert, Box, Chip, Stack, Typography } from "@mui/material";
 import type { EChartsOption } from "echarts";
+import { alpha } from "@mui/material/styles";
 import type { SimulationResponse } from "../../types";
 import { fmtDate, fmtMoney, fmtPct } from "../../format";
 import EChart from "../../components/EChart";
 import StatCard from "../../components/StatCard";
+import { chartTooltipStyle, useChartTokens } from "../../theme";
 import { WarningsAlert } from "../../components/Feedback";
 
 export default function SimulationView({ sim }: { sim: SimulationResponse }) {
+  const chart = useChartTokens();
   const s = sim.summary;
   const driftOption = useMemo<EChartsOption>(() => {
     const points = sim.series ?? [];
@@ -26,14 +29,12 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
         icon: "roundRect",
         itemWidth: 13,
         itemHeight: 4,
-        textStyle: { color: "#5B6D72", fontSize: 11 },
+        textStyle: { color: chart.legendText, fontSize: 11 },
         data: ["Max drift (pp)", "Rebalance"],
       },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const params = raw as Array<{
             seriesName?: string;
@@ -59,16 +60,16 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
       },
       xAxis: {
         type: "time",
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+        axisLine: { lineStyle: { color: chart.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: "{yyyy}-{MM}" },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: "{yyyy}-{MM}" },
         splitLine: { show: false },
       },
       yAxis: {
         type: "value",
         min: 0,
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => `${Number(v).toFixed(1)} pp` },
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => `${Number(v).toFixed(1)} pp` },
+        splitLine: { lineStyle: { color: chart.splitLine } },
       },
       dataZoom: [
         { type: "inside", start: 0, end: 100 },
@@ -79,15 +80,15 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
           start: 0,
           end: 100,
           borderColor: "transparent",
-          backgroundColor: "rgba(18,41,46,0.04)",
-          fillerColor: "rgba(14,124,102,0.15)",
-          handleStyle: { color: "#0E7C66", borderColor: "#0E7C66" },
-          moveHandleStyle: { color: "rgba(14,124,102,0.35)" },
+          backgroundColor: chart.dataZoomBg,
+          fillerColor: chart.dataZoomFiller,
+          handleStyle: { color: chart.dataZoomHandle, borderColor: chart.dataZoomHandle },
+          moveHandleStyle: { color: chart.dataZoomMoveHandle },
           dataBackground: {
-            lineStyle: { color: "rgba(14,124,102,0.4)", width: 1 },
-            areaStyle: { color: "rgba(14,124,102,0.08)" },
+            lineStyle: { color: chart.dataZoomLine, width: 1 },
+            areaStyle: { color: chart.dataZoomArea },
           },
-          textStyle: { color: "#6B7C81", fontSize: 10 },
+          textStyle: { color: chart.axisLabel, fontSize: 10 },
         },
       ],
       series: [
@@ -97,8 +98,8 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
           data: points.map((p) => [p.date, Number((p.maxDrift * 100).toFixed(3))]),
           showSymbol: false,
           sampling: "lttb",
-          lineStyle: { width: 2, color: "#0E7C66" },
-          itemStyle: { color: "#0E7C66" },
+          lineStyle: { width: 2, color: chart.positive },
+          itemStyle: { color: chart.positive },
           areaStyle: {
             color: {
               type: "linear",
@@ -107,8 +108,8 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: "rgba(14,124,102,0.16)" },
-                { offset: 1, color: "rgba(14,124,102,0.01)" },
+                { offset: 0, color: alpha(chart.positive, 0.16) },
+                { offset: 1, color: alpha(chart.positive, 0.01) },
               ],
             },
           },
@@ -117,11 +118,11 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
               ? {
                   silent: true,
                   symbol: "none",
-                  lineStyle: { color: "#C0504D", type: "dashed", width: 1.2 },
+                  lineStyle: { color: chart.negative, type: "dashed", width: 1.2 },
                   label: {
                     formatter: `Band ${bandPct}%`,
                     position: "insideEndTop",
-                    color: "#C0504D",
+                    color: chart.negative,
                     fontSize: 10,
                   },
                   data: [{ yAxis: bandPct }],
@@ -137,12 +138,12 @@ export default function SimulationView({ sim }: { sim: SimulationResponse }) {
           })),
           symbolSize: 11,
           z: 5,
-          itemStyle: { color: "#E8A33D", borderColor: "#fff", borderWidth: 1.5 },
+          itemStyle: { color: chart.accent, borderColor: chart.pieBorder, borderWidth: 1.5 },
           emphasis: { scale: 1.35 },
         },
       ],
     };
-  }, [sim]);
+  }, [sim, chart]);
 
   return (
     <Stack spacing={2}>

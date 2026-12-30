@@ -102,6 +102,8 @@ export function instrumentKindLabel(kind: string): string {
       return "ETF";
     case "stock":
       return "Stock";
+    case "other":
+      return "Other";
     case "cash":
       return "Cash";
     default:

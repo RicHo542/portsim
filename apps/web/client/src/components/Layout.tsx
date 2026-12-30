@@ -16,13 +16,15 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
-import { alpha, useTheme } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import MenuIcon from "@mui/icons-material/Menu";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import CompareArrowsRoundedIcon from "@mui/icons-material/CompareArrowsRounded";
 import StorageRoundedIcon from "@mui/icons-material/StorageRounded";
 import ShowChartRoundedIcon from "@mui/icons-material/ShowChartRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { useAppTokens } from "../theme";
+import ThemeToggle from "./ThemeToggle";
 
 const DRAWER_WIDTH = 248;
 const RAIL_WIDTH = 64;
@@ -56,6 +58,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 function Brand({ compact = false }: { compact?: boolean }) {
+  const tokens = useAppTokens();
+  const sidebar = tokens.sidebar;
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1.4, minWidth: 0 }}>
       <Box
@@ -65,21 +69,21 @@ function Brand({ compact = false }: { compact?: boolean }) {
           width: 38,
           height: 38,
           borderRadius: 1,
-          background: "linear-gradient(145deg, #1AA386, #0B6B58)",
+          background: tokens.brandGradient,
           display: "grid",
           placeItems: "center",
-          boxShadow: "0 10px 22px -10px rgba(14,124,102,0.8)",
+          boxShadow: tokens.brandShadow,
           flexShrink: 0,
         }}
       >
-        <ShowChartRoundedIcon sx={{ color: "#fff", fontSize: 23 }} />
+        <ShowChartRoundedIcon sx={{ color: tokens.brandIconColor, fontSize: 23 }} />
       </Box>
       {compact ? null : (
         <Box>
-          <Typography sx={{ color: "#fff", fontWeight: 800, fontSize: "1.15rem", letterSpacing: "-0.02em", lineHeight: 1.1 }}>
+          <Typography sx={{ color: sidebar.text, fontWeight: 800, fontSize: "1.15rem", letterSpacing: "-0.02em", lineHeight: 1.1 }}>
             Portsim
           </Typography>
-          <Typography sx={{ color: "rgba(255,255,255,0.5)", fontSize: "0.68rem", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+          <Typography sx={{ color: sidebar.subtitle, fontSize: "0.68rem", letterSpacing: "0.08em", textTransform: "uppercase" }}>
             Portfolio lab
           </Typography>
         </Box>
@@ -96,14 +100,15 @@ function DrawerContent({
   onNavigate?: () => void;
 }) {
   const location = useLocation();
+  const sidebar = useAppTokens().sidebar;
   return (
     <Box
       sx={{
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        color: "#fff",
-        background: "linear-gradient(180deg, #0B2226 0%, #0D2A2E 52%, #10363A 100%)",
+        color: sidebar.text,
+        background: sidebar.background,
         px: compact ? 0.75 : 2,
         py: 3,
         transition: "padding 180ms ease",
@@ -123,7 +128,7 @@ function DrawerContent({
       {compact ? null : (
         <Typography
           variant="overline"
-          sx={{ color: "rgba(255,255,255,0.36)", px: 1.5, mb: 1, fontSize: "0.62rem" }}
+          sx={{ color: sidebar.overline, px: 1.5, mb: 1, fontSize: "0.62rem" }}
         >
           Workspace
         </Typography>
@@ -151,20 +156,20 @@ function DrawerContent({
                       }
                     : { width: "100%", px: 1.5, py: 1.15 }),
                   justifyContent: compact ? "center" : "flex-start",
-                  color: active ? "#fff" : "rgba(255,255,255,0.7)",
-                  bgcolor: active ? alpha("#1AA386", 0.24) : "transparent",
+                  color: active ? sidebar.text : sidebar.mutedText,
+                  bgcolor: active ? sidebar.activeBg : "transparent",
                   "&.Mui-selected": {
-                    bgcolor: alpha("#1AA386", 0.24),
-                    "&:hover": { bgcolor: alpha("#1AA386", 0.3) },
+                    bgcolor: sidebar.activeBg,
+                    "&:hover": { bgcolor: sidebar.activeBgHover },
                   },
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.06)", color: "#fff" },
+                  "&:hover": { bgcolor: sidebar.hoverBg, color: sidebar.hoverText },
                 }}
               >
                 <ListItemIcon
                   sx={{
                     minWidth: compact ? 0 : 36,
                     justifyContent: "center",
-                    color: active ? "#63D3B9" : "rgba(255,255,255,0.55)",
+                    color: active ? sidebar.iconActive : sidebar.icon,
                   }}
                 >
                   {item.icon}
@@ -176,7 +181,7 @@ function DrawerContent({
                       primaryTypographyProps={{ fontWeight: active ? 700 : 550, fontSize: "0.93rem" }}
                     />
                     {active ? (
-                      <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: "#63D3B9", boxShadow: "0 0 10px #63D3B9" }} />
+                      <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: sidebar.activeDot, boxShadow: `0 0 10px ${sidebar.activeDot}` }} />
                     ) : null}
                   </>
                 )}
@@ -187,7 +192,10 @@ function DrawerContent({
       </List>
 
       <Box sx={{ flexGrow: 1 }} />
-      <Divider sx={{ borderColor: "rgba(255,255,255,0.08)", my: compact ? 1.5 : 2 }} />
+      <Box sx={{ px: compact ? 0 : 1, pb: 1 }}>
+        <ThemeToggle compact={compact} />
+      </Box>
+      <Divider sx={{ borderColor: sidebar.divider, my: compact ? 1.5 : 2 }} />
       <Box sx={{ px: compact ? 0 : 1.25, pb: 0.5 }}>
         <StackInfo compact={compact} />
       </Box>
@@ -196,6 +204,7 @@ function DrawerContent({
 }
 
 function StackInfo({ compact = false }: { compact?: boolean }) {
+  const sidebar = useAppTokens().sidebar;
   if (compact) {
     return (
       <Box sx={{ display: "flex", justifyContent: "center" }}>
@@ -212,8 +221,8 @@ function StackInfo({ compact = false }: { compact?: boolean }) {
               borderRadius: 1,
               display: "grid",
               placeItems: "center",
-              color: "rgba(255,255,255,0.5)",
-              bgcolor: "rgba(255,255,255,0.05)",
+              color: sidebar.infoIcon,
+              bgcolor: sidebar.infoIconBg,
             }}
           >
             <InfoOutlinedIcon sx={{ fontSize: 17 }} />
@@ -229,14 +238,14 @@ function StackInfo({ compact = false }: { compact?: boolean }) {
           label="Local workspace"
           size="small"
           sx={{
-            bgcolor: "rgba(255,255,255,0.08)",
-            color: "rgba(255,255,255,0.72)",
-            border: "1px solid rgba(255,255,255,0.08)",
+            bgcolor: sidebar.chipBg,
+            color: sidebar.chipText,
+            border: `1px solid ${sidebar.chipBorder}`,
             mb: 1.25,
           }}
         />
       </Tooltip>
-      <Typography sx={{ color: "rgba(255,255,255,0.36)", fontSize: "0.7rem", lineHeight: 1.5 }}>
+      <Typography sx={{ color: sidebar.disclaimer, fontSize: "0.7rem", lineHeight: 1.5 }}>
         Historical data & projections are for analysis, not investment advice.
       </Typography>
     </Box>
@@ -245,6 +254,7 @@ function StackInfo({ compact = false }: { compact?: boolean }) {
 
 export default function Layout() {
   const muiTheme = useTheme();
+  const tokens = useAppTokens();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("md"));
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -256,7 +266,7 @@ export default function Layout() {
             position="sticky"
             color="transparent"
             sx={{
-              bgcolor: "rgba(241,245,244,0.86)",
+              bgcolor: tokens.mobileAppBarBg,
               backdropFilter: "blur(14px)",
               borderBottom: "1px solid",
               borderColor: "divider",
@@ -268,9 +278,10 @@ export default function Layout() {
                 <MenuIcon />
               </IconButton>
               <ShowChartRoundedIcon color="primary" />
-              <Typography fontWeight={800} letterSpacing="-0.02em">
+              <Typography fontWeight={800} letterSpacing="-0.02em" sx={{ flexGrow: 1 }}>
                 Portsim
               </Typography>
+              <ThemeToggle surface="appbar" />
             </Toolbar>
           </AppBar>
           <Drawer

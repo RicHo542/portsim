@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Alert, AlertTitle, Box, Button, Paper, Skeleton, Stack, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
+import { useAppTokens } from "../theme";
 
 export function LoadingBlock({ lines = 4, height = 280 }: { lines?: number; height?: number }) {
   return (
@@ -55,8 +56,9 @@ export function EmptyState({
   action?: ReactNode;
   icon?: ReactNode;
 }) {
+  const tokens = useAppTokens();
   return (
-    <Paper sx={{ p: { xs: 3, md: 5 }, textAlign: "center", borderRadius: 1.5, borderStyle: "dashed", borderWidth: 1.5, borderColor: "rgba(18,41,46,0.14)" }}>
+    <Paper sx={{ p: { xs: 3, md: 5 }, textAlign: "center", borderRadius: 1.5, borderStyle: "dashed", borderWidth: 1.5, borderColor: tokens.borderDashed }}>
       {icon ? <Box sx={{ mb: 1.5, color: "primary.main", "& svg": { fontSize: 40 } }}>{icon}</Box> : null}
       <Typography variant="h6">{title}</Typography>
       {description ? (

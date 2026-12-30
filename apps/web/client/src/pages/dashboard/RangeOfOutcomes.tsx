@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { alpha, useTheme } from "@mui/material/styles";
 import { fetchProjectionSimulation } from "../../api";
 import type { ProjectionPoint, ProjectionWindowMode, SimulationRequest } from "../../types";
 import { fmtCompactMoney, fmtDate, fmtMoney, fmtNumber, fmtPct, fmtYears } from "../../format";
@@ -18,6 +19,7 @@ import EChart from "../../components/EChart";
 import StatCard from "../../components/StatCard";
 import { ErrorPanel, WarningsAlert } from "../../components/Feedback";
 import CommonTimeframeNote from "../../components/CommonTimeframeNote";
+import { useAppTokens, useChartTokens } from "../../theme";
 import BootstrapInfoDialog from "./BootstrapInfoDialog";
 import { fanChartOption, histogramOption } from "./rangeCharts";
 
@@ -43,6 +45,9 @@ export default function RangeOfOutcomes({
   windowMode,
   onAvailabilityChange,
 }: Props) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
+  const chart = useChartTokens();
   const [infoOpen, setInfoOpen] = useState(false);
   const requestKey = JSON.stringify(request);
   const [debouncedKey, setDebouncedKey] = useState(requestKey);
@@ -77,12 +82,12 @@ export default function RangeOfOutcomes({
   }, [onAvailabilityChange, sim, query.isError]);
 
   const fanOption = useMemo(
-    () => (sim?.available && sim.monthly.length > 0 ? fanChartOption(sim, deterministicSeries, currency, targetAmount) : null),
-    [sim, deterministicSeries, currency, targetAmount],
+    () => (sim?.available && sim.monthly.length > 0 ? fanChartOption(sim, deterministicSeries, currency, targetAmount, chart) : null),
+    [sim, deterministicSeries, currency, targetAmount, chart],
   );
   const histOption = useMemo(
-    () => (sim?.available && sim.histogram.length > 0 ? histogramOption(sim, currency, targetAmount) : null),
-    [sim, currency, targetAmount],
+    () => (sim?.available && sim.histogram.length > 0 ? histogramOption(sim, currency, targetAmount, chart) : null),
+    [sim, currency, targetAmount, chart],
   );
 
   const chance = sim?.targetProbability;
@@ -93,10 +98,10 @@ export default function RangeOfOutcomes({
     <Box
       sx={{
         border: "1px solid",
-        borderColor: "rgba(14,124,102,0.25)",
+        borderColor: alpha(theme.palette.primary.main, 0.25),
         borderRadius: 1.25,
         p: { xs: 1.5, sm: 2 },
-        bgcolor: "rgba(247,250,249,0.78)",
+        bgcolor: tokens.surfaceMuted,
       }}
     >
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
@@ -196,7 +201,7 @@ export default function RangeOfOutcomes({
               </Box>
 
               {fanOption ? (
-                <Box sx={{ mt: 1.75, border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "#fff", p: 1.5 }}>
+                <Box sx={{ mt: 1.75, border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "background.paper", p: 1.5 }}>
                   <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                       Simulated value range
@@ -210,7 +215,7 @@ export default function RangeOfOutcomes({
               ) : null}
 
               {histOption ? (
-                <Box sx={{ mt: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "#fff", p: 1.5 }}>
+                <Box sx={{ mt: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "background.paper", p: 1.5 }}>
                   <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                       Ending value distribution · after {sim.inputs.years} years

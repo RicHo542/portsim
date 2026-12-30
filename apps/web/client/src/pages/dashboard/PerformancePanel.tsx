@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { EChartsOption } from "echarts";
+import { alpha } from "@mui/material/styles";
 import { fetchPerformance } from "../../api";
 import type { Portfolio } from "../../types";
 import { fmtCompactMoney, fmtDate, fmtMoney, fmtPct, fmtWeightPct } from "../../format";
@@ -20,10 +21,11 @@ import EChart from "../../components/EChart";
 import StatCard from "../../components/StatCard";
 import { ErrorPanel, WarningsAlert } from "../../components/Feedback";
 import CommonTimeframeNote from "../../components/CommonTimeframeNote";
-import { CHART_COLORS, NEGATIVE, POSITIVE } from "../../theme";
+import { chartTooltipStyle, useChartTokens } from "../../theme";
 import FilterBar, { axisDate, axisMoney, type RangeChoice } from "./PerformanceFilterBar";
 
 export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }) {
+  const chart = useChartTokens();
   const [range, setRange] = useState<RangeChoice>("5Y");
   const [mode, setMode] = useState<"buy_and_hold" | "rebalanced">("buy_and_hold");
   const [schedule, setSchedule] = useState("annual");
@@ -58,13 +60,11 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
     const series = data?.series ?? [];
     return {
       animationDuration: 450,
-      color: CHART_COLORS,
+      color: chart.palette,
       grid: { left: 10, right: 20, top: 20, bottom: 58, containLabel: true },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         padding: [10, 12],
         formatter: (raw: unknown) => {
           const params = raw as Array<{ axisValue: string; value: [string, number]; marker: string }>;
@@ -78,15 +78,15 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
         type: "category",
         boundaryGap: false,
         data: series.map((p) => p.date),
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+        axisLine: { lineStyle: { color: chart.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: string) => axisDate(v) },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: string) => axisDate(v) },
       },
       yAxis: {
         type: "value",
         scale: true,
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => axisMoney(v, currency) },
+        splitLine: { lineStyle: { color: chart.splitLine } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => axisMoney(v, currency) },
       },
       dataZoom: [
         { type: "inside", start: 0, end: 100 },
@@ -97,19 +97,19 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
           start: 0,
           end: 100,
           borderColor: "transparent",
-          backgroundColor: "rgba(18,41,46,0.04)",
-          fillerColor: "rgba(14,124,102,0.15)",
-          handleStyle: { color: "#0E7C66", borderColor: "#0E7C66" },
-          moveHandleStyle: { color: "rgba(14,124,102,0.35)" },
+          backgroundColor: chart.dataZoomBg,
+          fillerColor: chart.dataZoomFiller,
+          handleStyle: { color: chart.dataZoomHandle, borderColor: chart.dataZoomHandle },
+          moveHandleStyle: { color: chart.dataZoomMoveHandle },
           dataBackground: {
-            lineStyle: { color: "rgba(14,124,102,0.4)", width: 1 },
-            areaStyle: { color: "rgba(14,124,102,0.1)" },
+            lineStyle: { color: chart.dataZoomLine, width: 1 },
+            areaStyle: { color: chart.dataZoomArea },
           },
           selectedDataBackground: {
-            lineStyle: { color: "#0E7C66", width: 1.5 },
-            areaStyle: { color: "rgba(14,124,102,0.18)" },
+            lineStyle: { color: chart.dataZoomSelectedLine, width: 1.5 },
+            areaStyle: { color: chart.dataZoomSelectedArea },
           },
-          textStyle: { color: "#6B7C81", fontSize: 10 },
+          textStyle: { color: chart.axisLabel, fontSize: 10 },
         },
       ],
       series: [
@@ -122,8 +122,8 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
           symbolSize: 8,
           sampling: "lttb",
           smooth: false,
-          lineStyle: { width: 2.4, color: POSITIVE },
-          itemStyle: { color: POSITIVE },
+          lineStyle: { width: 2.4, color: chart.positive },
+          itemStyle: { color: chart.positive },
           emphasis: { focus: "series" },
           areaStyle: {
             color: {
@@ -133,15 +133,15 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: "rgba(14,124,102,0.24)" },
-                { offset: 1, color: "rgba(14,124,102,0.01)" },
+                { offset: 0, color: alpha(chart.positive, 0.24) },
+                { offset: 1, color: alpha(chart.positive, 0.01) },
               ],
             },
           },
         },
       ],
     };
-  }, [data, currency, portfolio.name]);
+  }, [data, currency, portfolio.name, chart]);
 
   const annualOption = useMemo<EChartsOption>(() => {
     const rows = data?.annualReturns ?? [];
@@ -151,9 +151,7 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const params = raw as Array<{ axisValue: string; value: number }>;
           const p = params[0];
@@ -164,13 +162,13 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
         type: "category",
         data: rows.map((r) => String(r.year)),
         axisTick: { show: false },
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
-        axisLabel: { color: "#6B7C81", fontSize: 11 },
+        axisLine: { lineStyle: { color: chart.axisLine } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11 },
       },
       yAxis: {
         type: "value",
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: "{value}%" },
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: chart.splitLine } },
       },
       series: [
         {
@@ -178,12 +176,12 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
           barMaxWidth: 30,
           data: rows.map((r) => ({
             value: Number((r.return * 100).toFixed(2)),
-            itemStyle: { color: r.return >= 0 ? POSITIVE : NEGATIVE, borderRadius: r.return >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] },
+            itemStyle: { color: r.return >= 0 ? chart.positive : chart.negative, borderRadius: r.return >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] },
           })),
         },
       ],
     };
-  }, [data]);
+  }, [data, chart]);
 
   const drawdownOption = useMemo<EChartsOption>(() => {
     const points = data?.series ?? [];
@@ -192,9 +190,7 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
       grid: { left: 8, right: 14, top: 18, bottom: 8, containLabel: true },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const params = raw as Array<{ axisValue: string; value: [string, number] }>;
           const p = params[0];
@@ -207,14 +203,14 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
         boundaryGap: false,
         data: points.map((p) => p.date),
         axisTick: { show: false },
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: string) => axisDate(v) },
+        axisLine: { lineStyle: { color: chart.axisLine } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: string) => axisDate(v) },
       },
       yAxis: {
         type: "value",
         max: 0,
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: "{value}%" },
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: chart.splitLine } },
       },
       series: [
         {
@@ -222,12 +218,12 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
           data: points.map((p) => [p.date, Number((p.drawdown * 100).toFixed(2))]),
           showSymbol: false,
           sampling: "lttb",
-          lineStyle: { width: 1.8, color: NEGATIVE },
-          areaStyle: { color: "rgba(192,80,77,0.14)" },
+          lineStyle: { width: 1.8, color: chart.negative },
+          areaStyle: { color: alpha(chart.negative, 0.14) },
         },
       ],
     };
-  }, [data]);
+  }, [data, chart]);
 
   return (
     <Stack spacing={2.5}>
@@ -331,7 +327,7 @@ export default function PerformancePanel({ portfolio }: { portfolio: Portfolio }
                 </Typography>
               </Box>
               {m ? (
-                <Typography className="tabular" sx={{ fontWeight: 800, fontSize: "1.15rem", color: m.totalReturn >= 0 ? POSITIVE : NEGATIVE }}>
+                <Typography className="tabular" sx={{ fontWeight: 800, fontSize: "1.15rem", color: m.totalReturn >= 0 ? chart.positive : chart.negative }}>
                   {fmtPct(m.totalReturn, 2, true)} total
                 </Typography>
               ) : null}

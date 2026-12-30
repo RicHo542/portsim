@@ -132,11 +132,14 @@ func ComputeExposure(holdings []ExposureHolding) ExposureResult {
 		}
 
 		invested += w
-		if inst.Kind == "etf" {
-			acc.add("assetClass", "equities", "Equities", w, ExposureContributor{InstrumentID: inst.ID, Symbol: inst.Symbol, Name: inst.Name, Weight: w})
-		} else {
-			acc.add("assetClass", "equities", "Equities", w, ExposureContributor{InstrumentID: inst.ID, Symbol: inst.Symbol, Name: inst.Name, Weight: w})
+		if inst.Kind == "other" {
+			// Non-ETF exchange-traded products (e.g. gold ETCs) have no
+			// company-level fundamentals: count them under "Other" and leave
+			// their region/country/sector/company exposure unclassified.
+			acc.add("assetClass", "other", "Other", w, ExposureContributor{InstrumentID: inst.ID, Symbol: inst.Symbol, Name: inst.Name, Weight: w})
+			continue
 		}
+		acc.add("assetClass", "equities", "Equities", w, ExposureContributor{InstrumentID: inst.ID, Symbol: inst.Symbol, Name: inst.Name, Weight: w})
 
 		if inst.Kind == "etf" {
 			if h.Snapshot == nil {

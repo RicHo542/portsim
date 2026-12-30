@@ -117,6 +117,10 @@ func (y *Yahoo) Search(ctx context.Context, query string) ([]SearchResult, error
 			kind = "etf"
 		case "EQUITY":
 			kind = "stock"
+		case "MUTUALFUND":
+			// European ETCs and similar exchange-traded products are typed as
+			// mutual funds by Yahoo; Portsim treats them as generic "other".
+			kind = "other"
 		default:
 			continue
 		}
@@ -224,6 +228,8 @@ func (y *Yahoo) Chart(ctx context.Context, symbol string, from, to time.Time) (*
 		res.Kind = "etf"
 	case "EQUITY":
 		res.Kind = "stock"
+	case "MUTUALFUND":
+		res.Kind = "other"
 	}
 	seen := make(map[string]struct{}, len(r.Timestamp))
 	for i, ts := range r.Timestamp {

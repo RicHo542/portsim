@@ -4,6 +4,7 @@ import type { HoldingOverviewResponse } from "../../types";
 import { fmtDate, fmtMoney, fmtNumber, fmtPct, fmtYears } from "../../format";
 import EChart from "../../components/EChart";
 import { WarningsAlert } from "../../components/Feedback";
+import { useAppTokens, useChartTokens } from "../../theme";
 import { growthOption, monthlyHistogramOption, yearlyOption } from "./holdingCharts";
 
 interface Props {
@@ -41,7 +42,7 @@ function StatBlock({ label, value, sub }: { label: string; value: string; sub?: 
         borderRadius: 1,
         border: "1px solid",
         borderColor: "divider",
-        bgcolor: "#fff",
+        bgcolor: "background.paper",
       }}
     >
       <Typography variant="overline" color="text.secondary" sx={{ display: "block", lineHeight: 1.3, fontSize: "0.62rem" }}>
@@ -60,16 +61,18 @@ function StatBlock({ label, value, sub }: { label: string; value: string; sub?: 
 }
 
 export default function HoldingOverviewPanel({ data }: Props) {
+  const tokens = useAppTokens();
+  const chart = useChartTokens();
   const currency = data.baseCurrency;
   const applied = data.applied;
   const full = data.fullHistory;
   const isCash = data.kind === "cash";
 
-  const growth = useMemo(() => (!isCash && data.growth.length > 1 ? growthOption(data, currency) : null), [data, currency, isCash]);
-  const yearly = useMemo(() => (!isCash && data.yearly.returns.length > 0 ? yearlyOption(data) : null), [data, isCash]);
+  const growth = useMemo(() => (!isCash && data.growth.length > 1 ? growthOption(data, currency, chart) : null), [data, currency, chart, isCash]);
+  const yearly = useMemo(() => (!isCash && data.yearly.returns.length > 0 ? yearlyOption(data, chart) : null), [data, chart, isCash]);
   const monthlyHist = useMemo(
-    () => (!isCash && data.monthly.histogram.length > 0 && data.monthly.totalMonths > 0 ? monthlyHistogramOption(data) : null),
-    [data, isCash],
+    () => (!isCash && data.monthly.histogram.length > 0 && data.monthly.totalMonths > 0 ? monthlyHistogramOption(data, chart) : null),
+    [data, chart, isCash],
   );
 
   const appliedWindowText =
@@ -88,7 +91,7 @@ export default function HoldingOverviewPanel({ data }: Props) {
         : "No historical lookback applied";
 
   return (
-    <Box sx={{ p: { xs: 1.5, sm: 2, md: 2.25 }, bgcolor: "rgba(247,250,249,0.82)" }}>
+    <Box sx={{ p: { xs: 1.5, sm: 2, md: 2.25 }, bgcolor: tokens.surfaceMuted }}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
         <Box>
           <Typography variant="subtitle1" component="h4" sx={{ fontWeight: 750, lineHeight: 1.25 }}>
@@ -133,7 +136,7 @@ export default function HoldingOverviewPanel({ data }: Props) {
           to chart.
         </Alert>
       ) : growth ? (
-        <Box sx={{ mt: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "#fff", p: 1.25 }}>
+        <Box sx={{ mt: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "background.paper", p: 1.25 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               Growth of {fmtMoney(10000, currency)}
@@ -152,7 +155,7 @@ export default function HoldingOverviewPanel({ data }: Props) {
 
       {!isCash ? (
         <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, mt: 1.5 }}>
-          <Box sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "#fff", p: 1.5 }}>
+          <Box sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "background.paper", p: 1.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               Yearly statistics
             </Typography>
@@ -188,7 +191,7 @@ export default function HoldingOverviewPanel({ data }: Props) {
             )}
           </Box>
 
-          <Box sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "#fff", p: 1.5 }}>
+          <Box sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1.25, bgcolor: "background.paper", p: 1.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               Monthly statistics
             </Typography>

@@ -12,8 +12,10 @@ import {
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
+import { useTheme } from "@mui/material/styles";
 import type { DataStatusItem } from "../../types";
 import { fmtDate, fmtDateTime, fmtPct, instrumentKindLabel } from "../../format";
+import { instrumentKindStyle } from "../../theme";
 
 interface Props {
   item: DataStatusItem;
@@ -25,7 +27,9 @@ interface Props {
 }
 
 export default function DataRow({ item, refreshing, deleting, onRefresh, onEdit, onDelete }: Props) {
+  const theme = useTheme();
   const i = item.instrument;
+  const kindStyle = instrumentKindStyle(theme, i.kind);
   return (
     <TableRow hover>
       <TableCell>
@@ -40,11 +44,11 @@ export default function DataRow({ item, refreshing, deleting, onRefresh, onEdit,
               placeItems: "center",
               fontSize: "0.6rem",
               fontWeight: 800,
-              bgcolor: i.kind === "etf" ? "rgba(14,124,102,0.1)" : "rgba(59,111,182,0.1)",
-              color: i.kind === "etf" ? "primary.main" : "#3B6FB6",
+              bgcolor: kindStyle.bgcolor,
+              color: kindStyle.color,
             }}
           >
-            {i.kind === "etf" ? "ETF" : "ST"}
+            {i.kind === "etf" ? "ETF" : i.kind === "other" ? "OT" : "ST"}
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ fontWeight: 700, fontSize: "0.88rem", lineHeight: 1.25 }} noWrap>
@@ -123,6 +127,10 @@ export default function DataRow({ item, refreshing, deleting, onRefresh, onEdit,
               </Typography>
             </>
           )
+        ) : i.kind === "other" ? (
+          <Typography variant="caption" color="text.disabled">
+            No composition
+          </Typography>
         ) : (
           <Typography variant="caption" color="text.disabled">
             Company profile

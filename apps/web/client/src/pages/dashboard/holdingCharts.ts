@@ -1,9 +1,10 @@
 import type { EChartsOption } from "echarts";
 import type { HoldingOverviewResponse } from "../../types";
+import { alpha } from "@mui/material/styles";
 import { fmtCompactMoney, fmtDate, fmtMoney, fmtNumber, fmtPct } from "../../format";
-import { NEGATIVE, POSITIVE } from "../../theme";
+import { chartTooltipStyle, type ChartTokens } from "../../theme";
 
-export function growthOption(data: HoldingOverviewResponse, currency: string): EChartsOption {
+export function growthOption(data: HoldingOverviewResponse, currency: string, chart: ChartTokens): EChartsOption {
   const points = data.growth;
   const windowStart = data.applied.windowStart;
   const windowEnd = data.applied.windowEnd;
@@ -13,9 +14,7 @@ export function growthOption(data: HoldingOverviewResponse, currency: string): E
     grid: { left: 8, right: 18, top: 20, bottom: 38, containLabel: true },
     tooltip: {
       trigger: "axis",
-      backgroundColor: "rgba(11,34,38,0.94)",
-      borderWidth: 0,
-      textStyle: { color: "#fff", fontSize: 12 },
+      ...chartTooltipStyle(chart),
       formatter: (raw: unknown) => {
         const params = raw as Array<{ dataIndex: number }>;
         if (!params?.length) return "";
@@ -30,9 +29,9 @@ export function growthOption(data: HoldingOverviewResponse, currency: string): E
       boundaryGap: false,
       data: points.map((p) => p.date),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+      axisLine: { lineStyle: { color: chart.axisLine } },
       axisLabel: {
-        color: "#6B7C81",
+        color: chart.axisLabel,
         fontSize: 11,
         formatter: (value: string) => {
           const d = new Date(`${value}T00:00:00Z`);
@@ -44,8 +43,8 @@ export function growthOption(data: HoldingOverviewResponse, currency: string): E
     yAxis: {
       type: "value",
       scale: true,
-      splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
-      axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, currency) },
+      splitLine: { lineStyle: { color: chart.splitLine } },
+      axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, currency) },
     },
     series: [
       {
@@ -53,8 +52,8 @@ export function growthOption(data: HoldingOverviewResponse, currency: string): E
         type: "line",
         data: points.map((p) => p.value),
         showSymbol: false,
-        lineStyle: { width: 2.2, color: POSITIVE },
-        itemStyle: { color: POSITIVE },
+        lineStyle: { width: 2.2, color: chart.positive },
+        itemStyle: { color: chart.positive },
         areaStyle: {
           color: {
             type: "linear",
@@ -63,19 +62,19 @@ export function growthOption(data: HoldingOverviewResponse, currency: string): E
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(14,124,102,0.18)" },
-              { offset: 1, color: "rgba(14,124,102,0.01)" },
+              { offset: 0, color: alpha(chart.positive, 0.18) },
+              { offset: 1, color: alpha(chart.positive, 0.01) },
             ],
           },
         },
         markArea: hasWindow
           ? {
               silent: true,
-              itemStyle: { color: "rgba(232,163,61,0.15)" },
+              itemStyle: { color: chart.windowBand },
               label: {
                 show: true,
                 position: "insideTop",
-                color: "#8A5E15",
+                color: chart.windowLabel,
                 fontSize: 10,
                 fontWeight: 700,
                 formatter: "Applied window",
@@ -88,7 +87,7 @@ export function growthOption(data: HoldingOverviewResponse, currency: string): E
   };
 }
 
-export function yearlyOption(data: HoldingOverviewResponse): EChartsOption {
+export function yearlyOption(data: HoldingOverviewResponse, chart: ChartTokens): EChartsOption {
   const rows = data.yearly.returns;
   return {
     animationDuration: 250,
@@ -96,9 +95,7 @@ export function yearlyOption(data: HoldingOverviewResponse): EChartsOption {
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: "rgba(11,34,38,0.94)",
-      borderWidth: 0,
-      textStyle: { color: "#fff", fontSize: 12 },
+      ...chartTooltipStyle(chart),
       formatter: (raw: unknown) => {
         const params = raw as Array<{ dataIndex: number }>;
         const row = rows[params?.[0]?.dataIndex ?? -1];
@@ -110,14 +107,14 @@ export function yearlyOption(data: HoldingOverviewResponse): EChartsOption {
       type: "category",
       data: rows.map((r) => String(r.year)),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
-      axisLabel: { color: "#6B7C81", fontSize: 10 },
+      axisLine: { lineStyle: { color: chart.axisLine } },
+      axisLabel: { color: chart.axisLabel, fontSize: 10 },
     },
     yAxis: {
       type: "value",
-      splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+      splitLine: { lineStyle: { color: chart.splitLine } },
       axisLabel: {
-        color: "#6B7C81",
+        color: chart.axisLabel,
         fontSize: 10,
         formatter: (v: number) => `${Math.round(v * 100)}%`,
       },
@@ -129,14 +126,14 @@ export function yearlyOption(data: HoldingOverviewResponse): EChartsOption {
         barMaxWidth: 28,
         data: rows.map((r) => ({
           value: r.return,
-          itemStyle: { color: r.return >= 0 ? POSITIVE : NEGATIVE, borderRadius: r.return >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] },
+          itemStyle: { color: r.return >= 0 ? chart.positive : chart.negative, borderRadius: r.return >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] },
         })),
       },
     ],
   };
 }
 
-export function monthlyHistogramOption(data: HoldingOverviewResponse): EChartsOption {
+export function monthlyHistogramOption(data: HoldingOverviewResponse, chart: ChartTokens): EChartsOption {
   const bins = data.monthly.histogram;
   const total = Math.max(1, data.monthly.totalMonths);
   const centers = bins.map((b) => (b.from + b.to) / 2);
@@ -147,9 +144,7 @@ export function monthlyHistogramOption(data: HoldingOverviewResponse): EChartsOp
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: "rgba(11,34,38,0.94)",
-      borderWidth: 0,
-      textStyle: { color: "#fff", fontSize: 12 },
+      ...chartTooltipStyle(chart),
       formatter: (raw: unknown) => {
         const params = raw as Array<{ dataIndex: number }>;
         const bin = bins[params?.[0]?.dataIndex ?? -1];
@@ -161,9 +156,9 @@ export function monthlyHistogramOption(data: HoldingOverviewResponse): EChartsOp
       type: "category",
       data: bins.map((_, i) => String(i)),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+      axisLine: { lineStyle: { color: chart.axisLine } },
       axisLabel: {
-        color: "#6B7C81",
+        color: chart.axisLabel,
         fontSize: 10,
         interval,
         formatter: (value: string) => fmtPct(centers[Number(value)] ?? 0, 1, false),
@@ -172,9 +167,9 @@ export function monthlyHistogramOption(data: HoldingOverviewResponse): EChartsOp
     yAxis: {
       type: "value",
       minInterval: 1,
-      splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+      splitLine: { lineStyle: { color: chart.splitLine } },
       axisLabel: {
-        color: "#6B7C81",
+        color: chart.axisLabel,
         fontSize: 10,
         formatter: (v: number) => fmtNumber(v, 0),
       },
@@ -187,7 +182,7 @@ export function monthlyHistogramOption(data: HoldingOverviewResponse): EChartsOp
         data: bins.map((b) => ({
           value: b.count,
           itemStyle: {
-            color: (b.from + b.to) / 2 >= 0 ? POSITIVE : NEGATIVE,
+            color: (b.from + b.to) / 2 >= 0 ? chart.positive : chart.negative,
             opacity: 0.82,
             borderRadius: [2, 2, 0, 0],
           },

@@ -27,9 +27,11 @@ import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
 import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import BusinessOutlinedIcon from "@mui/icons-material/BusinessOutlined";
 import VerifiedUserOutlinedIcon from "@mui/icons-material/VerifiedUserOutlined";
+import { alpha, useTheme } from "@mui/material/styles";
 import { fetchExposureComparison } from "../api";
 import type { ConstraintEvaluation } from "../types";
 import { fmtDate, fmtPct, fmtWeightPct } from "../format";
+import { useAppTokens } from "../theme";
 import { usePortfolioOutlet } from "./PortfolioLayout";
 import StatCard from "../components/StatCard";
 import { ErrorPanel, LoadingBlock, WarningsAlert } from "../components/Feedback";
@@ -39,6 +41,8 @@ import GuardrailComparisonTable from "./exposure/GuardrailComparisonTable";
 import { BarList, ContributorChips, CoverageChip, dimensionLabel } from "./exposure/ExposureRows";
 
 export default function ExposurePage() {
+  const theme = useTheme();
+  const tokens = useAppTokens();
   const { portfolio } = usePortfolioOutlet();
   const query = useQuery({
     queryKey: ["exposure-comparison", portfolio.id, portfolio.revision],
@@ -218,8 +222,11 @@ export default function ExposurePage() {
                                 sx={{
                                   flexGrow: 1,
                                   maxWidth: 190,
-                                  bgcolor: "rgba(18,41,46,0.06)",
-                                  "& .MuiLinearProgress-bar": { bgcolor: i < 5 ? "#0E7C66" : "#5F9F91", borderRadius: "2px" },
+                                  bgcolor: tokens.trackBg,
+                                  "& .MuiLinearProgress-bar": {
+                                    bgcolor: i < 5 ? theme.palette.primary.main : alpha(theme.palette.primary.main, 0.65),
+                                    borderRadius: "2px",
+                                  },
                                 }}
                               />
                               <Typography className="tabular" sx={{ fontWeight: 700, fontSize: "0.86rem", minWidth: 58 }}>

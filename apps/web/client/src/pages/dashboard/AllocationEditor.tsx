@@ -24,8 +24,10 @@ import UndoRoundedIcon from "@mui/icons-material/UndoRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import { useTheme } from "@mui/material/styles";
 import { listInstruments } from "../../api";
 import type { Instrument } from "../../types";
+import { instrumentKindStyle, useAppTokens } from "../../theme";
 import { currencySymbol, fmtMoney, fmtPct, instrumentKindLabel } from "../../format";
 import {
   amountsFromWeights,
@@ -53,7 +55,9 @@ interface Props {
 }
 
 function KindBadge({ kind }: { kind: string }) {
-  const label = kind === "etf" ? "ETFs" : kind === "stock" ? "ST" : "CA";
+  const theme = useTheme();
+  const label = kind === "etf" ? "ETFs" : kind === "stock" ? "ST" : kind === "other" ? "OT" : "CA";
+  const style = instrumentKindStyle(theme, kind);
   return (
     <Box
       sx={{
@@ -66,8 +70,8 @@ function KindBadge({ kind }: { kind: string }) {
         fontSize: "0.62rem",
         fontWeight: 800,
         letterSpacing: "0.02em",
-        color: kind === "etf" ? "primary.main" : kind === "stock" ? "#3B6FB6" : "text.secondary",
-        bgcolor: kind === "etf" ? "rgba(14,124,102,0.1)" : kind === "stock" ? "rgba(59,111,182,0.1)" : "rgba(18,41,46,0.07)",
+        color: style.color,
+        bgcolor: style.bgcolor,
       }}
       aria-label={instrumentKindLabel(kind)}
     >
@@ -90,6 +94,7 @@ export default function AllocationEditor({
   saveError,
   savedNotice,
 }: Props) {
+  const tokens = useAppTokens();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [mode, setMode] = useState<AllocationInputMode>("weights");
@@ -430,7 +435,7 @@ export default function AllocationEditor({
               <TableFooter>
                 <TableRow
                   sx={{
-                    bgcolor: "rgba(247,250,249,0.9)",
+                    bgcolor: tokens.surfaceMutedStrong,
                     "& td": { borderTop: "1px solid", borderColor: "divider", py: 1.1 },
                   }}
                 >

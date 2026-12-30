@@ -26,10 +26,10 @@ import { fetchPerformance } from "../../api";
 import type { Portfolio } from "../../types";
 import { fmtMoney, fmtPct } from "../../format";
 import EChart from "../../components/EChart";
-import { NEGATIVE, POSITIVE } from "../../theme";
+import { useAppTokens, useChartTokens } from "../../theme";
 
-function sparkOption(values: number[], positive: boolean): EChartsOption {
-  const color = positive ? POSITIVE : NEGATIVE;
+function sparkOption(values: number[], positive: boolean, chart: { positive: string; negative: string }): EChartsOption {
+  const color = positive ? chart.positive : chart.negative;
   return {
     animation: false,
     grid: { left: 0, right: 0, top: 6, bottom: 0 },
@@ -85,7 +85,9 @@ export default function PortfolioCard({
   duplicating: boolean;
   favoriteBusy: boolean;
 }) {
-  const equities = portfolio.holdings.filter((h) => h.instrument.kind !== "cash").reduce((sum, h) => sum + h.weight, 0);
+  const tokens = useAppTokens();
+  const chart = useChartTokens();
+  const invested = portfolio.holdings.filter((h) => h.instrument.kind !== "cash").reduce((sum, h) => sum + h.weight, 0);
   const cash = portfolio.holdings.filter((h) => h.instrument.kind === "cash").reduce((sum, h) => sum + h.weight, 0);
   const perf = useQuery({
     queryKey: ["performance", portfolio.id, "1Y", "spark"],
@@ -96,7 +98,7 @@ export default function PortfolioCard({
   const ret = perf.data?.metrics.totalReturn;
   const positive = (ret ?? 0) >= 0;
   const values = useMemo(() => perf.data?.series.map((p) => p.value) ?? [], [perf.data]);
-  const option = useMemo(() => sparkOption(values, positive), [values, positive]);
+  const option = useMemo(() => sparkOption(values, positive, chart), [values, positive, chart]);
 
   return (
     <Card
@@ -104,9 +106,7 @@ export default function PortfolioCard({
         position: "relative",
         transition: "transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease",
         borderColor: selected ? "primary.main" : undefined,
-        boxShadow: selected
-          ? "0 0 0 2px rgba(14,124,102,0.15), 0 14px 32px -22px rgba(18,41,46,0.24)"
-          : undefined,
+        boxShadow: selected ? tokens.cardHoverShadow : undefined,
         "&:hover": { transform: "translateY(-2px)" },
         display: "flex",
         flexDirection: "column",
@@ -147,7 +147,7 @@ export default function PortfolioCard({
                   onClick={onToggleFavorite}
                   disabled={favoriteBusy}
                   aria-label={portfolio.favorite ? `Remove ${portfolio.name} from favourites` : `Add ${portfolio.name} to favourites`}
-                  sx={{ color: portfolio.favorite ? "#E8A33D" : "text.secondary" }}
+                  sx={{ color: portfolio.favorite ? chart.accent : "text.secondary" }}
                 >
                   {portfolio.favorite ? <StarRoundedIcon fontSize="small" /> : <StarBorderRoundedIcon fontSize="small" />}
                 </IconButton>
@@ -171,7 +171,7 @@ export default function PortfolioCard({
           {perf.isLoading ? (
             <Skeleton variant="rounded" height={62} sx={{ borderRadius: 1 }} />
           ) : perf.isError ? (
-            <Box sx={{ height: 62, display: "grid", placeItems: "center", bgcolor: "rgba(18,41,46,0.03)", borderRadius: 1 }}>
+            <Box sx={{ height: 62, display: "grid", placeItems: "center", bgcolor: tokens.surfaceInset, borderRadius: 1 }}>
               <Typography variant="caption" color="text.secondary">
                 No chart yet
               </Typography>
@@ -186,7 +186,7 @@ export default function PortfolioCard({
         <Stack direction="row" alignItems="baseline" spacing={1}>
           <Typography
             className="tabular"
-            sx={{ fontWeight: 800, fontSize: "1.45rem", letterSpacing: "-0.02em", color: ret == null ? "text.secondary" : positive ? POSITIVE : NEGATIVE }}
+            sx={{ fontWeight: 800, fontSize: "1.45rem", letterSpacing: "-0.02em", color: ret == null ? "text.secondary" : positive ? chart.positive : chart.negative }}
           >
             {ret == null ? "—" : fmtPct(ret, 2, true)}
           </Typography>
@@ -198,7 +198,7 @@ export default function PortfolioCard({
         <Divider />
 
         <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-          <Chip label={`Equities ${fmtPct(equities, 0)}`} size="small" color="primary" variant="outlined" />
+          <Chip label={`Invested ${fmtPct(invested, 0)}`} size="small" color="primary" variant="outlined" />
           {cash > 0.0005 ? <Chip label={`Cash ${fmtPct(cash, 0)}`} size="small" variant="outlined" /> : null}
         </Stack>
 
@@ -229,7 +229,7 @@ export default function PortfolioCard({
           py: 1.25,
           borderTop: "1px solid",
           borderColor: "divider",
-          bgcolor: "rgba(247,250,249,0.7)",
+          bgcolor: tokens.surfaceMuted,
         }}
       >
         <Button

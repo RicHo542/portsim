@@ -1,7 +1,9 @@
 import { Box, Chip, LinearProgress, Stack, Tooltip, Typography } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import type { ExposureDimension, ExposureRow } from "../../types";
 import { fmtPct, fmtWeightPct } from "../../format";
+import { useAppTokens } from "../../theme";
 
 /** Formats a difference of two decimal weights as percentage points. */
 export function fmtDeltaPp(value: number): string {
@@ -46,6 +48,8 @@ export function ContributorChips({ row }: { row: ExposureRow }) {
 }
 
 export function BarList({ dim, emptyText }: { dim: ExposureDimension; emptyText: string }) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
   if (dim.rows.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
@@ -71,8 +75,16 @@ export function BarList({ dim, emptyText }: { dim: ExposureDimension; emptyText:
               value={Math.min(100, row.weight * 100)}
               sx={{
                 mt: 0.7,
-                bgcolor: "rgba(18,41,46,0.06)",
-                "& .MuiLinearProgress-bar": { bgcolor: i === 0 ? "#0E7C66" : i === 1 ? "#2E9480" : "#6FB5A6", borderRadius: "2px" },
+                bgcolor: tokens.trackBg,
+                "& .MuiLinearProgress-bar": {
+                  bgcolor:
+                    i === 0
+                      ? theme.palette.primary.main
+                      : i === 1
+                        ? alpha(theme.palette.primary.main, 0.8)
+                        : alpha(theme.palette.primary.main, 0.6),
+                  borderRadius: "2px",
+                },
               }}
             />
           </Tooltip>
@@ -90,7 +102,7 @@ export function BarList({ dim, emptyText }: { dim: ExposureDimension; emptyText:
           <LinearProgress
             variant="determinate"
             value={Math.min(100, dim.unknownWeight * 100)}
-            sx={{ mt: 0.7, bgcolor: "rgba(18,41,46,0.06)", "& .MuiLinearProgress-bar": { bgcolor: "#C6D0CE", borderRadius: "2px" } }}
+            sx={{ mt: 0.7, bgcolor: tokens.trackBg, "& .MuiLinearProgress-bar": { bgcolor: tokens.chart.notClassified, borderRadius: "2px" } }}
           />
         </Box>
       ) : null}

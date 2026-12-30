@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Accordion, AccordionDetails, AccordionSummary, Box, Stack, Typography } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 
 export default function DetailAccordion({
@@ -23,6 +24,7 @@ export default function DetailAccordion({
   summary?: string;
   children: ReactNode;
 }) {
+  const theme = useTheme();
   return (
     // The wrapper is the Stack child that carries the 10px gap. Without it,
     // the Accordion's own expanded margin override (needed to cancel MUI's
@@ -42,7 +44,7 @@ export default function DetailAccordion({
               width: 34,
               height: 34,
               borderRadius: 1,
-              bgcolor: "rgba(14,124,102,0.08)",
+              bgcolor: alpha(theme.palette.primary.main, 0.08),
               color: "primary.main",
               display: "grid",
               placeItems: "center",

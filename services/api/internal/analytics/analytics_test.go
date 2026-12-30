@@ -237,6 +237,41 @@ func TestExposureLookThroughAndOverlap(t *testing.T) {
 	}
 }
 
+func TestExposureOtherInstrumentUnclassified(t *testing.T) {
+	holdings := []ExposureHolding{
+		{Instrument: model.Instrument{ID: "gold", Symbol: "EWG2.SG", Name: "EUWAX Gold II", Kind: "other", Currency: "EUR"}, Weight: 0.4},
+		{Instrument: model.Instrument{ID: "aapl", Symbol: "AAPL", Name: "Apple Inc.", Kind: "stock", Currency: "USD", Country: "United States", Sector: "Technology"}, Weight: 0.6},
+	}
+	res := ComputeExposure(holdings)
+	approx(t, "invested weight", res.InvestedWeight, 1.0, 1e-9)
+
+	// Asset class: the "other" instrument is its own bucket, not Equities.
+	var equities, other float64
+	for _, r := range res.Dimensions["assetClass"].Rows {
+		switch r.Label {
+		case "Equities":
+			equities = r.Weight
+		case "Other":
+			other = r.Weight
+		}
+	}
+	approx(t, "equities asset class", equities, 0.6, 1e-9)
+	approx(t, "other asset class", other, 0.4, 1e-9)
+
+	// An "other" instrument has no country/sector/company data: its weight is
+	// carried as unclassified rather than guessed.
+	for _, dim := range []string{"region", "country", "sector", "company"} {
+		d := res.Dimensions[dim]
+		approx(t, dim+" coverage", d.Coverage, 0.6, 1e-9)
+		approx(t, dim+" unknown", d.UnknownWeight, 0.4, 1e-9)
+	}
+	for _, r := range res.Dimensions["company"].Rows {
+		if r.Label == "EUWAX Gold II" {
+			t.Fatalf("other instrument must not appear as its own company: %+v", res.Dimensions["company"].Rows)
+		}
+	}
+}
+
 func TestPerformanceCashOnlyRange(t *testing.T) {
 	assets := []AssetSeries{{
 		Instrument: model.Instrument{ID: "cash", Symbol: "CASH", Kind: "cash", Currency: "EUR"},

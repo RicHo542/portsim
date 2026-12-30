@@ -17,9 +17,10 @@ import {
   Typography,
 } from "@mui/material";
 import type { EChartsOption } from "echarts";
+import { alpha, useTheme } from "@mui/material/styles";
 import type { ComparePortfolio, CompareResponse, ProjectionWindowMode } from "../../types";
 import { fmtCompactMoney, fmtDate, fmtMoney, fmtPct, fmtYears } from "../../format";
-import { CHART_COLORS, NEGATIVE } from "../../theme";
+import { chartTooltipStyle, useAppTokens, useChartTokens } from "../../theme";
 import EChart from "../../components/EChart";
 import AllocationCard from "./AllocationCard";
 import MetricTableRow from "./MetricTableRow";
@@ -58,9 +59,12 @@ export default function CompareView({
   onUseMaxLookback: () => void;
   onUsePerHolding: () => void;
 }) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
+  const chart = useChartTokens();
   const chartOption = useMemo<EChartsOption>(() => {
     const series = data.portfolios.map((p, i) => {
-      const color = CHART_COLORS[i % CHART_COLORS.length];
+      const color = chart.palette[i % chart.palette.length];
       return {
         name: p.name,
         type: "line" as const,
@@ -76,7 +80,7 @@ export default function CompareView({
     });
     return {
       animationDuration: 450,
-      color: CHART_COLORS,
+      color: chart.palette,
       legend: {
         top: 0,
         left: 0,
@@ -84,14 +88,12 @@ export default function CompareView({
         icon: "roundRect",
         itemWidth: 14,
         itemHeight: 4,
-        textStyle: { color: "#5B6D72", fontSize: 12 },
+        textStyle: { color: chart.legendText, fontSize: 12 },
       },
       grid: { left: 8, right: 18, top: 46, bottom: 58, containLabel: true },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         padding: [10, 12],
         formatter: (raw: unknown) => {
           const params = raw as Array<{ seriesName: string; marker: string; value: [number | string, number] }>;
@@ -111,16 +113,16 @@ export default function CompareView({
       },
       xAxis: {
         type: "time",
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
+        axisLine: { lineStyle: { color: chart.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: "{yyyy}-{MM}" },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: "{yyyy}-{MM}" },
         splitLine: { show: false },
       },
       yAxis: {
         type: "value",
         scale: true,
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, data.currency) },
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: (v: number) => fmtCompactMoney(v, data.currency) },
+        splitLine: { lineStyle: { color: chart.splitLine } },
       },
       dataZoom: [
         { type: "inside", start: 0, end: 100 },
@@ -131,18 +133,18 @@ export default function CompareView({
           start: 0,
           end: 100,
           borderColor: "transparent",
-          backgroundColor: "rgba(18,41,46,0.04)",
-          fillerColor: "rgba(14,124,102,0.15)",
-          handleStyle: { color: "#0E7C66", borderColor: "#0E7C66" },
-          moveHandleStyle: { color: "rgba(14,124,102,0.35)" },
-          dataBackground: { lineStyle: { color: "rgba(14,124,102,0.35)", width: 1 }, areaStyle: { color: "rgba(14,124,102,0.08)" } },
-          selectedDataBackground: { lineStyle: { color: "#0E7C66", width: 1.5 }, areaStyle: { color: "rgba(14,124,102,0.16)" } },
-          textStyle: { color: "#6B7C81", fontSize: 10 },
+          backgroundColor: chart.dataZoomBg,
+          fillerColor: chart.dataZoomFiller,
+          handleStyle: { color: chart.dataZoomHandle, borderColor: chart.dataZoomHandle },
+          moveHandleStyle: { color: chart.dataZoomMoveHandle },
+          dataBackground: { lineStyle: { color: chart.dataZoomLine, width: 1 }, areaStyle: { color: chart.dataZoomArea } },
+          selectedDataBackground: { lineStyle: { color: chart.dataZoomSelectedLine, width: 1.5 }, areaStyle: { color: chart.dataZoomSelectedArea } },
+          textStyle: { color: chart.axisLabel, fontSize: 10 },
         },
       ],
       series,
     };
-  }, [data]);
+  }, [data, chart]);
 
   const cols = data.portfolios;
   const anyProjection = cols.some((p) => p.projection);
@@ -163,7 +165,7 @@ export default function CompareView({
       key: "totalReturn",
       label: "Total return",
       render: (p) => (
-        <Typography component="span" className="tabular" sx={{ fontWeight: 700, color: signedColor(p.performance.metrics.totalReturn), fontSize: "0.86rem" }}>
+        <Typography component="span" className="tabular" sx={{ fontWeight: 700, color: signedColor(p.performance.metrics.totalReturn, chart), fontSize: "0.86rem" }}>
           {fmtPct(p.performance.metrics.totalReturn, 2, true)}
         </Typography>
       ),
@@ -198,7 +200,7 @@ export default function CompareView({
     {
       key: "drawdown",
       label: "Max drawdown",
-      render: (p) => <span style={{ color: NEGATIVE, fontWeight: 650 }}>{fmtPct(p.performance.metrics.maxDrawdown, 2)}</span>,
+      render: (p) => <span style={{ color: chart.negative, fontWeight: 650 }}>{fmtPct(p.performance.metrics.maxDrawdown, 2)}</span>,
       numeric: (p) => p.performance.metrics.maxDrawdown,
       dir: "high",
       delta: "pp",
@@ -256,8 +258,8 @@ export default function CompareView({
       label: "Target status",
       render: (p) => {
         if (!p.projection) return "—";
-        if (!p.projection.valid) return <span style={{ color: "text.secondary" }}>Not available</span>;
-        if (p.projection.inputs.targetAmount <= 0) return <span style={{ color: "text.secondary" }}>No target set</span>;
+        if (!p.projection.valid) return <span style={{ color: theme.palette.text.secondary }}>Not available</span>;
+        if (p.projection.inputs.targetAmount <= 0) return <span style={{ color: theme.palette.text.secondary }}>No target set</span>;
         return (
           <Chip
             label={p.projection.surplus >= 0 ? "On track" : `${fmtMoney(-p.projection.surplus, data.currency)} short`}
@@ -276,7 +278,7 @@ export default function CompareView({
       render: (p) => {
         const proj = p.projection;
         if (!proj) return "—";
-        if (!proj.valid) return <span style={{ color: "text.secondary", fontWeight: 500 }}>Not enough history</span>;
+        if (!proj.valid) return <span style={{ color: theme.palette.text.secondary, fontWeight: 500 }}>Not enough history</span>;
         if (proj.inputs.windowMode === "per_holding") {
           return (
             <span>
@@ -364,10 +366,10 @@ export default function CompareView({
                   <TableCell
                     key={p.id}
                     align="right"
-                    sx={{ bgcolor: p.id === effectiveBaselineId ? "rgba(59,111,182,0.045)" : undefined }}
+                    sx={{ bgcolor: p.id === effectiveBaselineId ? alpha(theme.palette.info.main, 0.045) : undefined }}
                   >
                     <Stack direction="row" spacing={0.75} alignItems="center" justifyContent="flex-end" flexWrap="wrap" useFlexGap>
-                      <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
+                      <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: chart.palette[i % chart.palette.length], flexShrink: 0 }} />
                       <span>{p.name}</span>
                       {p.id === "what-if" ? (
                         <Chip label="What-if · not saved" size="small" color="warning" variant="outlined" sx={{ height: 20, fontSize: "0.62rem" }} />
@@ -390,7 +392,7 @@ export default function CompareView({
                     <TableCell
                       colSpan={cols.length + 1}
                       sx={{
-                        bgcolor: "rgba(247,250,249,0.9)",
+                        bgcolor: tokens.surfaceMutedStrong,
                         fontWeight: 750,
                         fontSize: "0.72rem",
                         textTransform: "uppercase",
@@ -458,7 +460,7 @@ export default function CompareView({
         </Typography>
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0,1fr))", lg: `repeat(${Math.min(cols.length, 4)}, minmax(0,1fr))` } }}>
           {cols.map((p, i) => (
-            <AllocationCard key={p.id} cp={p} color={CHART_COLORS[i % CHART_COLORS.length]} />
+            <AllocationCard key={p.id} cp={p} color={chart.palette[i % chart.palette.length]} />
           ))}
         </Box>
       </Box>

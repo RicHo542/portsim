@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import type { ComparePortfolio, ExposureDimension, Instrument, Portfolio } from "../../types";
 import { fmtMoney } from "../../format";
 import { formatWeightInput } from "../dashboard/draft";
-import { NEGATIVE, POSITIVE } from "../../theme";
+import type { ChartTokens } from "../../theme";
 
-export function signedColor(value: number) {
-  return value >= 0 ? POSITIVE : NEGATIVE;
+export function signedColor(value: number, chart: Pick<ChartTokens, "positive" | "negative">) {
+  return value >= 0 ? chart.positive : chart.negative;
 }
 
 export function topRows(dim: ExposureDimension | undefined, n = 3) {

@@ -20,7 +20,8 @@ import type { ExposureDimension, ExposureResponse } from "../../types";
 import { fmtPct, fmtWeightPct } from "../../format";
 import EChart from "../../components/EChart";
 import { WarningsAlert } from "../../components/Feedback";
-import { CHART_COLORS } from "../../theme";
+import { useTheme } from "@mui/material/styles";
+import { chartTooltipStyle, useChartTokens, type ChartTokens } from "../../theme";
 import type { DraftHolding } from "./draft";
 
 interface PieSlice {
@@ -47,37 +48,34 @@ const PIE_DIMENSIONS: Array<{ key: PieDim; title: string; subtitle: string }> =
     },
   ];
 
-const OTHER_CLASSIFIED_COLOR = "#7D9295";
-const NOT_CLASSIFIED_COLOR = "#B6C4C2";
-const CASH_COLOR = "#D7E2E0";
-
 function buildPieSlices(
   dim: ExposureDimension | undefined,
   cashWeight: number,
   hideUnclassified: boolean,
+  chart: ChartTokens,
 ): PieSlice[] {
   const rows = dim?.rows ?? [];
   const slices: PieSlice[] = rows.slice(0, 5).map((row, i) => ({
     name: row.label,
     value: row.weight,
-    color: CHART_COLORS[i % CHART_COLORS.length],
+    color: chart.palette[i % chart.palette.length],
   }));
   const rest = rows.slice(5).reduce((sum, row) => sum + row.weight, 0);
   if (rest > 0.0005)
     slices.push({
       name: "Other classified",
       value: rest,
-      color: OTHER_CLASSIFIED_COLOR,
+      color: chart.otherClassified,
     });
   const unknown = dim?.unknownWeight ?? 0;
   if (!hideUnclassified && unknown > 0.0005)
     slices.push({
       name: "Not classified",
       value: unknown,
-      color: NOT_CLASSIFIED_COLOR,
+      color: chart.notClassified,
     });
   if (cashWeight > 0.0005)
-    slices.push({ name: "Cash", value: cashWeight, color: CASH_COLOR });
+    slices.push({ name: "Cash", value: cashWeight, color: chart.cash });
   return slices;
 }
 
@@ -94,9 +92,11 @@ function ExposurePieCard({
   cashWeight: number;
   hideUnclassified: boolean;
 }) {
+  const muiTheme = useTheme();
+  const chart = useChartTokens();
   const slices = useMemo(
-    () => buildPieSlices(dim, cashWeight, hideUnclassified),
-    [dim, cashWeight, hideUnclassified],
+    () => buildPieSlices(dim, cashWeight, hideUnclassified, chart),
+    [dim, cashWeight, hideUnclassified, chart],
   );
   const emptyLabel =
     hideUnclassified && (dim?.unknownWeight ?? 0) > 0.0005
@@ -115,20 +115,18 @@ function ExposurePieCard({
         textStyle: {
           fontSize: 21,
           fontWeight: 800,
-          color: "#12292E",
+          color: muiTheme.palette.text.primary,
           fontFamily: "Inter, sans-serif",
         },
         subtextStyle: {
           fontSize: 10,
-          color: "#6B7C81",
+          color: chart.axisLabel,
           fontFamily: "Inter, sans-serif",
         },
       },
       tooltip: {
         trigger: "item",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const p = raw as { name: string; value: number; marker: string };
           return `${p.marker} <b>${p.name}</b><br/>${fmtWeightPct(Number(p.value) / 100, 2)} of entered portfolio`;
@@ -140,7 +138,7 @@ function ExposurePieCard({
           radius: ["58%", "80%"],
           center: ["50%", "50%"],
           padAngle: 1.5,
-          itemStyle: { borderRadius: 2, borderColor: "#fff", borderWidth: 1.5 },
+          itemStyle: { borderRadius: 2, borderColor: chart.pieBorder, borderWidth: 1.5 },
           label: { show: false },
           labelLine: { show: false },
           emphasis: { scale: true, scaleSize: 4 },
@@ -151,7 +149,7 @@ function ExposurePieCard({
         },
       ],
     }),
-    [slices, dim],
+    [slices, dim, chart, muiTheme.palette.text.primary],
   );
 
   return (
@@ -161,7 +159,7 @@ function ExposurePieCard({
         borderColor: "divider",
         borderRadius: 1.25,
         p: 1.75,
-        bgcolor: "#fff",
+        bgcolor: "background.paper",
         minWidth: 0,
         height: "100%",
         display: "flex",

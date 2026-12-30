@@ -27,6 +27,7 @@ import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { addInstrument, deleteInstrument, fetchDataStatus, importComposition, refreshAllData, refreshInstrument } from "../api";
 import type { DataStatusItem, ISINUpdateResult } from "../types";
 import { fmtDate, fmtDateTime, fmtPct, instrumentKindLabel } from "../format";
+import { useAppTokens } from "../theme";
 import PageHeader from "../components/PageHeader";
 import { ErrorPanel, WarningsAlert } from "../components/Feedback";
 import DataRow from "./data/DataRow";
@@ -47,6 +48,7 @@ function errorMessage(err: unknown): string {
 }
 
 export default function DataPage() {
+  const tokens = useAppTokens();
   const queryClient = useQueryClient();
   const [symbol, setSymbol] = useState("");
   const [kind, setKind] = useState("");
@@ -258,6 +260,7 @@ export default function DataPage() {
                 <MenuItem value="">Auto-detect</MenuItem>
                 <MenuItem value="etf">ETF</MenuItem>
                 <MenuItem value="stock">Stock</MenuItem>
+                <MenuItem value="other">Other / ETC</MenuItem>
               </TextField>
               <TextField label="ISIN (optional)" placeholder="e.g. IE00BK5BQT80" value={isin} onChange={(e) => setIsin(e.target.value.toUpperCase())} />
               <TextField label="Display name (optional)" placeholder="Defaults to provider name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -286,7 +289,7 @@ export default function DataPage() {
             </Stack>
           </Paper>
 
-          <Paper sx={{ p: { xs: 2, md: 2.75 }, borderRadius: 1.5, background: "linear-gradient(160deg, #ffffff 0%, #f5faf8 100%)" }}>
+          <Paper sx={{ p: { xs: 2, md: 2.75 }, borderRadius: 1.5, background: tokens.infoCardGradient }}>
             <Typography variant="h6" component="h2">
               How the data works
             </Typography>

@@ -3,7 +3,7 @@ import { Box, Chip, Paper, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typo
 import type { EChartsOption } from "echarts";
 import type { ExposureResponse, ExposureRow } from "../../types";
 import { fmtPct, fmtWeightPct } from "../../format";
-import { CHART_COLORS } from "../../theme";
+import { chartTooltipStyle, useChartTokens } from "../../theme";
 import EChart from "../../components/EChart";
 import { CoverageChip, fmtDeltaPp } from "./ExposureRows";
 
@@ -23,6 +23,7 @@ export default function ExposureMapCard({
   current: ExposureResponse["dimensions"];
   target?: ExposureResponse["dimensions"];
 }) {
+  const chart = useChartTokens();
   const [dim, setDim] = useState<MapDim>("country");
   const [view, setView] = useState<"treemap" | "compare">("treemap");
   const currentDim = current[dim];
@@ -36,9 +37,7 @@ export default function ExposureMapCard({
       animationDuration: 350,
       tooltip: {
         trigger: "item",
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const p = raw as { data?: { row?: ExposureRow } };
           const row = p.data?.row;
@@ -69,7 +68,7 @@ export default function ExposureMapCard({
           breadcrumb: { show: false },
           label: {
             show: true,
-            color: "#fff",
+            color: chart.sliceLabel,
             fontSize: 11,
             fontWeight: 650,
             lineHeight: 15,
@@ -80,18 +79,18 @@ export default function ExposureMapCard({
             },
           },
           upperLabel: { show: false },
-          itemStyle: { borderColor: "#fff", borderWidth: 2, gapWidth: 2, borderRadius: 2 },
-          emphasis: { itemStyle: { shadowBlur: 8, shadowColor: "rgba(0,0,0,0.18)" } },
+          itemStyle: { borderColor: chart.pieBorder, borderWidth: 2, gapWidth: 2, borderRadius: 2 },
+          emphasis: { itemStyle: { shadowBlur: 8, shadowColor: chart.emphasisShadow } },
           data: rows.map((row, i) => ({
             name: row.label,
             value: Number((row.weight * 100).toFixed(2)),
             row,
-            itemStyle: { color: CHART_COLORS[i % CHART_COLORS.length] },
+            itemStyle: { color: chart.palette[i % chart.palette.length] },
           })),
         },
       ],
     };
-  }, [currentDim, targetDim]);
+  }, [currentDim, targetDim, chart]);
 
   const compareRows = useMemo(() => {
     const currentMap = new Map((currentDim?.rows ?? []).map((r) => [r.label, r.weight]));
@@ -106,7 +105,7 @@ export default function ExposureMapCard({
       .sort((a, b) => Math.max(b.current, b.target) - Math.max(a.current, a.target))
       .slice(0, 10)
       .reverse();
-  }, [currentDim, targetDim]);
+  }, [currentDim, targetDim, chart]);
 
   const compareOption = useMemo<EChartsOption>(
     () => ({
@@ -117,16 +116,14 @@ export default function ExposureMapCard({
         icon: "roundRect",
         itemWidth: 12,
         itemHeight: 8,
-        textStyle: { color: "#5B6D72", fontSize: 11 },
+        textStyle: { color: chart.legendText, fontSize: 11 },
         data: ["Current", "Target"],
       },
       grid: { left: 8, right: 22, top: 32, bottom: 8, containLabel: true },
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
-        backgroundColor: "rgba(11,34,38,0.94)",
-        borderWidth: 0,
-        textStyle: { color: "#fff", fontSize: 12 },
+        ...chartTooltipStyle(chart),
         formatter: (raw: unknown) => {
           const params = raw as Array<{ axisValue?: string; seriesName?: string; value?: number; marker?: string }>;
           if (!params?.length) return "";
@@ -140,34 +137,34 @@ export default function ExposureMapCard({
       },
       xAxis: {
         type: "value",
-        axisLabel: { color: "#6B7C81", fontSize: 11, formatter: "{value}%" },
-        splitLine: { lineStyle: { color: "rgba(18,41,46,0.06)" } },
+        axisLabel: { color: chart.axisLabel, fontSize: 11, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: chart.splitLine } },
       },
       yAxis: {
         type: "category",
         data: compareRows.map((r) => r.label),
         axisTick: { show: false },
-        axisLine: { lineStyle: { color: "rgba(18,41,46,0.16)" } },
-        axisLabel: { color: "#4F6166", fontSize: 11, width: 150, overflow: "truncate" },
+        axisLine: { lineStyle: { color: chart.axisLine } },
+        axisLabel: { color: chart.axisLabelStrong, fontSize: 11, width: 150, overflow: "truncate" },
       },
       series: [
         {
           name: "Current",
           type: "bar",
           barMaxWidth: 13,
-          itemStyle: { color: "#0E7C66", borderRadius: [0, 2, 2, 0] },
+          itemStyle: { color: chart.palette[0], borderRadius: [0, 2, 2, 0] },
           data: compareRows.map((r) => Number((r.current * 100).toFixed(2))),
         },
         {
           name: "Target",
           type: "bar",
           barMaxWidth: 13,
-          itemStyle: { color: "#E8A33D", borderRadius: [0, 2, 2, 0] },
+          itemStyle: { color: chart.accent, borderRadius: [0, 2, 2, 0] },
           data: compareRows.map((r) => Number((r.target * 100).toFixed(2))),
         },
       ],
     }),
-    [compareRows],
+    [compareRows, chart],
   );
 
   const noTreemapData = (currentDim?.rows.length ?? 0) === 0;

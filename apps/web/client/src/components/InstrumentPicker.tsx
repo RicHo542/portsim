@@ -17,11 +17,13 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
 import SearchIcon from "@mui/icons-material/Search";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import { addInstrument, listInstruments, searchInstruments } from "../api";
 import type { Instrument, SearchItem } from "../types";
 import { instrumentKindLabel } from "../format";
+import { useAppTokens } from "../theme";
 import { ErrorPanel, InlineLoading } from "./Feedback";
 
 interface Props {
@@ -32,18 +34,21 @@ interface Props {
   title?: string;
 }
 
-type PickerFilter = "all" | "etf" | "stock" | "local";
+type PickerFilter = "all" | "etf" | "stock" | "other" | "local";
 
 const FILTERS: Array<{ value: PickerFilter; label: string }> = [
   { value: "all", label: "All" },
   { value: "etf", label: "ETFs" },
   { value: "stock", label: "Stocks" },
+  { value: "other", label: "Other" },
   { value: "local", label: "Local" },
 ];
 
 const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
 export default function InstrumentPicker({ open, onClose, onSelect, excludeIds = [], title = "Add instrument" }: Props) {
+  const theme = useTheme();
+  const tokens = useAppTokens();
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query.trim());
   const [filter, setFilter] = useState<PickerFilter>("all");
@@ -107,6 +112,8 @@ export default function InstrumentPicker({ open, onClose, onSelect, excludeIds =
         return rawItems.filter((it) => it.kind === "etf");
       case "stock":
         return rawItems.filter((it) => it.kind === "stock");
+      case "other":
+        return rawItems.filter((it) => it.kind === "other");
       case "local":
         return rawItems.filter((it) => it.source === "local");
       default:
@@ -272,7 +279,7 @@ export default function InstrumentPicker({ open, onClose, onSelect, excludeIds =
                     borderBottom: "1px solid",
                     borderColor: "divider",
                     "&:last-child": { borderBottom: 0 },
-                    "&:hover": { bgcolor: "rgba(14,124,102,0.05)" },
+                    "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.05) },
                   }}
                 >
                   <Box sx={{ mr: 1.5, display: "flex" }}>
@@ -286,7 +293,7 @@ export default function InstrumentPicker({ open, onClose, onSelect, excludeIds =
                           width: 28,
                           height: 28,
                           borderRadius: 1,
-                          bgcolor: item.kind === "cash" ? "#EDF3F1" : "rgba(14,124,102,0.1)",
+                          bgcolor: item.kind === "cash" ? tokens.surfaceCash : alpha(theme.palette.primary.main, 0.1),
                           color: item.kind === "cash" ? "text.secondary" : "primary.main",
                           display: "grid",
                           placeItems: "center",
@@ -294,7 +301,7 @@ export default function InstrumentPicker({ open, onClose, onSelect, excludeIds =
                           fontWeight: 800,
                         }}
                       >
-                        {item.kind === "cash" ? "€" : item.kind === "etf" ? "E" : "S"}
+                        {item.kind === "cash" ? "€" : item.kind === "etf" ? "E" : item.kind === "other" ? "O" : "S"}
                       </Box>
                     )}
                   </Box>

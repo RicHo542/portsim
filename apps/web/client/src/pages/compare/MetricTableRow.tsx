@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Box, TableCell, TableRow, Typography } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
 import type { ComparePortfolio } from "../../types";
-import { NEGATIVE, POSITIVE } from "../../theme";
+import { useChartTokens } from "../../theme";
 import { formatMetricDelta, isImprovement, type MetricRow } from "./compareModel";
 
 export default function MetricTableRow({
@@ -15,6 +16,8 @@ export default function MetricTableRow({
   baselineId: string;
   currency: string;
 }) {
+  const theme = useTheme();
+  const chart = useChartTokens();
   const baseline = cols.find((p) => p.id === baselineId);
   const values = row.numeric
     ? cols
@@ -49,7 +52,7 @@ export default function MetricTableRow({
         if (!isBaseline && baseline && baseValue != null && value != null && row.delta) {
           const diff = value - baseValue;
           const improvement = row.dir ? isImprovement(diff, row.dir) : null;
-          const color = improvement === true ? POSITIVE : improvement === false ? NEGATIVE : "text.secondary";
+          const color = improvement === true ? chart.positive : improvement === false ? chart.negative : "text.secondary";
           deltaNode = (
             <Typography variant="caption" className="tabular" sx={{ display: "block", mt: 0.25, color, fontWeight: 600, whiteSpace: "nowrap" }}>
               {formatMetricDelta(diff, row.delta, currency)} vs baseline
@@ -64,11 +67,11 @@ export default function MetricTableRow({
             sx={{
               fontWeight: 600,
               bgcolor: isBest
-                ? "rgba(14,124,102,0.09)"
+                ? alpha(theme.palette.primary.main, 0.09)
                 : isWorst
-                  ? "rgba(192,80,77,0.06)"
+                  ? alpha(theme.palette.error.main, 0.06)
                   : isBaseline
-                    ? "rgba(59,111,182,0.045)"
+                    ? alpha(theme.palette.info.main, 0.045)
                     : undefined,
             }}
           >
