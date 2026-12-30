@@ -1,0 +1,16 @@
+idea.md
+initial_plan.md
+
+api/
+# dependencies and build output
+node_modules/
+dist/
+apps/web/dist/
+services/api/bin/
+.tmp/
+.env
+*.log
+
+# local tooling
+.DS_Store
+coverage/

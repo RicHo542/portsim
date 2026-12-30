@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light;
+  --bg: #f1f5f4;
+  --ink: #12292e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 78% -10%, rgba(14, 124, 102, 0.10), transparent 60%),
+    radial-gradient(900px 420px at 0% 0%, rgba(232, 163, 61, 0.08), transparent 55%),
+    var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: rgba(14, 124, 102, 0.2);
+}
+
+/* Slim scrollbars for tables and charts */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(18, 41, 46, 0.16);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+@keyframes portsim-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: portsim-fade-up 320ms ease-out both;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

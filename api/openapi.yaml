@@ -1,0 +1,1376 @@
+openapi: 3.1.0
+info:
+  title: Portsim API
+  version: 1.1.0
+  description: |
+    HTTP API for portfolio simulation, savings projections, ETF/stock look-through exposure
+    and rebalancing analysis. The Hono server exposes this API to the browser at `/api/*` and
+    proxies it to the Go service. There is no authentication in this local-first build.
+
+    Conventions:
+    - Weights are decimal fractions (`0.64` = 64%) in JSON, even though the UI renders percentages.
+    - Money values are nominal amounts in the stated currency.
+    - Computed responses include warnings instead of silently hiding missing history or coverage.
+servers:
+  - url: /
+    description: Same origin (Hono serves the web client and proxies /api to the Go API)
+tags:
+  - name: Instruments
+  - name: Portfolios
+  - name: Analysis
+  - name: Rebalancing
+  - name: Data
+paths:
+  /health:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+  /api/instruments:
+    get:
+      tags: [Instruments]
+      summary: List catalogue instruments, optionally filtered
+      parameters:
+        - { name: query, in: query, schema: { type: string } }
+        - { name: includeCash, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Local catalogue matches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Instrument" }
+    post:
+      tags: [Instruments]
+      summary: Add an instrument and fetch its history and available composition
+      description: |
+        For ETFs without an ISIN, Portsim tries to resolve the ISIN on justETF from the ticker/name before
+        fetching composition. Re-adding an existing ticker with an ISIN attaches it if the stored row had none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddInstrumentRequest" }
+      responses:
+        "201":
+          description: Instrument stored (possibly already present)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instrument, warnings]
+                properties:
+                  instrument: { $ref: "#/components/schemas/Instrument" }
+                  warnings: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/instruments/{id}:
+    delete:
+      tags: [Instruments]
+      summary: Delete a stored instrument and its market data
+      description: |
+        Permanently removes the instrument together with its price bars and ETF composition snapshots
+        (and snapshot holdings/exposures). Cash lines are created automatically and cannot be deleted.
+        Instruments still held by a portfolio or listed in a rebalance target are rejected with 409
+        until removed from those portfolios.
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+      responses:
+        "204":
+          description: Instrument deleted
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Instrument is still referenced by a portfolio holding or rebalance target
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/instruments/search:
+    get:
+      tags: [Instruments]
+      summary: Search the local catalogue, Yahoo Finance symbols and justETF listings for ISIN queries
+      description: |
+        Ticker/name queries use the local catalogue and Yahoo Finance. A 12-character ISIN query additionally
+        resolves the fund profile via justETF, returning exchange listings (source=justetf) whose symbols are
+        verified against Yahoo Finance. ISIN-bearing results carry the ISIN so adding them loads ETF composition.
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, warnings]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchItem" }
+                  warnings: { type: array, items: { type: string } }
+  /api/instruments/{id}/isin/check:
+    post:
+      tags: [Instruments]
+      summary: Validate an ISIN and compare the justETF fund profile with this instrument
+      description: |
+        Checks the ISIN format and ISO 6166 check digit. For ETFs it loads the public justETF profile
+        and reports whether the fund's ticker/listings and name match the stored instrument. Does not change data.
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isin]
+              properties:
+                isin: { type: string, description: 12-character ISIN, e.g. IE00BK5BQT80 }
+      responses:
+        "200":
+          description: ISIN check result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ISINCheckResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/instruments/{id}/isin:
+    put:
+      tags: [Instruments]
+      summary: Set or correct an instrument ISIN and load ETF composition
+      description: |
+        Validates the ISIN and stores it on the instrument. For ETFs the justETF profile is re-checked;
+        a name/ticker mismatch is rejected unless confirmMismatch is true. When justETF has the fund, its
+        latest composition snapshot is fetched and becomes the ETF's current snapshot.
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isin]
+              properties:
+                isin: { type: string }
+                confirmMismatch: { type: boolean, default: false, description: Explicitly use an ISIN whose justETF fund does not match this instrument }
+      responses:
+        "200":
+          description: ISIN stored and composition loaded where available
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ISINUpdateResult" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/instruments/{id}/refresh:
+    post:
+      tags: [Instruments]
+      summary: Re-fetch prices, FX, profile and composition for one instrument
+      description: For ETFs without an ISIN, refresh first tries to resolve the ISIN from justETF using the ticker and fund name before loading composition.
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+      responses:
+        "200":
+          description: Refresh completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  warnings: { type: array, items: { type: string } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios:
+    get:
+      tags: [Portfolios]
+      summary: List saved portfolios with holdings
+      responses:
+        "200":
+          description: Saved portfolios, most recently updated first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Portfolio" }
+    post:
+      tags: [Portfolios]
+      summary: Create a portfolio
+      description: If holdings is empty, the portfolio is created as 100% cash in its base currency. A default rebalancing policy mirroring the holdings is created automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PortfolioInput" }
+      responses:
+        "201":
+          description: Created portfolio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/portfolios/{id}:
+    get:
+      tags: [Portfolios]
+      summary: Get one saved portfolio
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      responses:
+        "200":
+          description: Portfolio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Portfolios]
+      summary: Atomically replace a portfolio
+      description: Requires the current revision. A mismatched revision returns 409. If the rebalancing policy targets simply mirrored the old holdings, they follow the new holdings; a customised target mix is preserved.
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PortfolioInput" }
+      responses:
+        "200":
+          description: Updated portfolio with the next revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Revision conflict
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    delete:
+      tags: [Portfolios]
+      summary: Delete a portfolio and its policy
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/meta:
+    patch:
+      tags: [Portfolios]
+      summary: Update favourites/tags without changing the portfolio revision
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                favorite: { type: boolean }
+                tags:
+                  type: array
+                  maxItems: 8
+                  items: { type: string, maxLength: 24 }
+      responses:
+        "200":
+          description: Updated portfolio (revision and updatedAt are unchanged)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/duplicate:
+    post:
+      tags: [Portfolios]
+      summary: Duplicate a saved portfolio and its rebalancing policy
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      responses:
+        "201":
+          description: New copy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/performance:
+    get:
+      tags: [Analysis]
+      summary: Historical read-through performance and risk statistics
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+        - { name: range, in: query, schema: { type: string, enum: [1Y, 3Y, 5Y, 10Y, MAX, CUSTOM], default: 5Y } }
+        - { name: from, in: query, description: Required when range=CUSTOM, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: mode, in: query, schema: { type: string, enum: [buy_and_hold, rebalanced], default: buy_and_hold } }
+        - { name: schedule, in: query, description: Used when mode=rebalanced, schema: { type: string, enum: [monthly, quarterly, semiannual, annual], default: annual } }
+        - { name: initialCapital, in: query, schema: { type: number, default: 10000 } }
+      responses:
+        "200":
+          description: Daily value series, calendar-year returns and metrics in the portfolio base currency
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerformanceResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/exposure:
+    get:
+      tags: [Analysis]
+      summary: Look-through region, country, sector and company exposure
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      responses:
+        "200":
+          description: Exposure dimensions with coverage and unclassified weight
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExposureResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/exposure/comparison:
+    get:
+      tags: [Analysis]
+      summary: Current exposure, target-mix exposure and guardrail checks
+      description: Target exposure is omitted when saved target weights are missing or do not total 100%.
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      responses:
+        "200":
+          description: Current and optional target exposure plus guardrail evaluations for both mixes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [current, currentGuardrails, targetGuardrails, warnings]
+                properties:
+                  current: { $ref: "#/components/schemas/ExposureResponse" }
+                  target: { $ref: "#/components/schemas/ExposureResponse" }
+                  currentGuardrails:
+                    type: array
+                    items: { $ref: "#/components/schemas/ConstraintEvaluation" }
+                  targetGuardrails:
+                    type: array
+                    items: { $ref: "#/components/schemas/ConstraintEvaluation" }
+                  warnings: { type: array, items: { type: string } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/exposure/preview:
+    post:
+      tags: [Analysis]
+      summary: Look-through exposure for unsaved draft holdings
+      description: Weights are normalised across positive entries; percentages are shares of entered holdings. No portfolio is read or written.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [holdings]
+              properties:
+                holdings:
+                  type: array
+                  items: { $ref: "#/components/schemas/HoldingWeight" }
+      responses:
+        "200":
+          description: Draft exposure preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExposureResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/portfolios/{id}/projection:
+    post:
+      tags: [Analysis]
+      summary: Project a portfolio toward a savings target
+      description: |
+        All request fields are optional overrides of the saved portfolio's projection settings.
+        Growth uses geometric CAGR over the applied history window. In common-window mode
+        (the default for new portfolios) all holdings that need a historical CAGR share the
+        same dates; if their common history is shorter than the requested lookback the
+        projection is invalid and `commonHistory` reports the available span. Per-holding
+        mode uses each fund's own history and flags holdings that are too short.
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectionRequest" }
+      responses:
+        "200":
+          description: Deterministic projection, required contribution/return, applied windows and per-holding assumptions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/projection/simulation:
+    post:
+      tags: [Analysis]
+      summary: Range of outcomes via joint historical block bootstrap
+      description: |
+        Runs a seeded bootstrap of complete future paths for the Savings target tab. Each path
+        re-orders actual joint monthly total returns (month-end adjusted close × FX, in the
+        portfolio base currency) from the longest common window for the selected lookback.
+        Same-month rows are applied to every holding together. Defaults: 5,000 paths, 12-month
+        blocks drawn with replacement (single-month draws with 12–23 common monthly returns;
+        unavailable with fewer than 12), monthly contributions invested by saved weights and
+        annual rebalancing to saved weights. The seed is independent of capital, contributions,
+        horizon and target so what-if sliders reuse the same sampled sequences. Manual CAGR
+        overrides affect only the deterministic projection, not this simulation.
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SimulationRequest" }
+      responses:
+        "200":
+          description: "Percentile paths, terminal histogram and target probability, or `available: false` with a reason"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SimulationResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/holdings/{instrumentId}/overview:
+    post:
+      tags: [Analysis]
+      summary: Position overview for one holding
+      description: |
+        Returns full available history statistics (growth of 10,000, full-history CAGR, max
+        drawdown, calendar-year returns and monthly return statistics) for one holding, plus
+        the assumption and lookback window the deterministic projection applies under the
+        supplied lookback, window mode and overrides. The service runs the same projection
+        engine as `/projection` so the applied CAGR and window match the preview.
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+        - name: instrumentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HoldingOverviewRequest" }
+      responses:
+        "200":
+          description: Full-history holding statistics and applied projection assumption
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HoldingOverviewResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/comparisons:
+    post:
+      tags: [Analysis]
+      summary: Compare 2–4 saved portfolios over a common range and currency
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompareRequest" }
+      responses:
+        "200":
+          description: Aligned performance, exposure and optional projections per portfolio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompareResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/portfolios/{id}/rebalance-policy:
+    get:
+      tags: [Rebalancing]
+      summary: Get the rebalancing policy (or its default derived from current holdings)
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      responses:
+        "200":
+          description: Rebalancing policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RebalancePolicy" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Rebalancing]
+      summary: Replace targets, bands, costs and exposure guardrails
+      description: Target weights must sum to 100%. Target-only instruments are allowed.
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RebalancePolicy" }
+      responses:
+        "200":
+          description: Saved policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RebalancePolicy" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/rebalance/check:
+    get:
+      tags: [Rebalancing]
+      summary: Compare current weights with targets, produce trades and check guardrails
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+        - { name: value, in: query, description: Portfolio value used to size trades; defaults to initial capital, schema: { type: number } }
+      responses:
+        "200":
+          description: Trade preview, next/last review dates, and target/current guardrail evaluations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RebalanceCheckResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/portfolios/{id}/rebalance/simulate:
+    post:
+      tags: [Rebalancing]
+      summary: Simulate scheduled reviews with band-triggered rebalancing on daily history
+      parameters:
+        - $ref: "#/components/parameters/PortfolioId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+      responses:
+        "200":
+          description: Events with trades and summary statistics
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SimulationResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/data/status:
+    get:
+      tags: [Data]
+      summary: Data coverage and freshness per instrument
+      responses:
+        "200":
+          description: Instrument data status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instruments, warnings]
+                properties:
+                  instruments:
+                    type: array
+                    items: { $ref: "#/components/schemas/DataStatusItem" }
+                  warnings: { type: array, items: { type: string } }
+  /api/data/refresh:
+    post:
+      tags: [Data]
+      summary: Refresh all instruments from market and ETF providers
+      responses:
+        "200":
+          description: Refresh finished (per-instrument failures are returned as warnings)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  warnings: { type: array, items: { type: string } }
+  /api/data/imports/etf-composition:
+    post:
+      tags: [Data]
+      summary: Import an ETF composition snapshot from CSV
+      description: "CSV columns: dimension,label,weight,isin. dimension is country, sector or company; weight is a percentage (5.62 = 5.62%). Optional isin applies to company rows."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instrumentId, csv]
+              properties:
+                instrumentId: { type: string, format: uuid }
+                asOfDate: { type: string, format: date }
+                csv: { type: string }
+      responses:
+        "201":
+          description: Snapshot stored and now the latest for the ETF
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  snapshot: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  parameters:
+    PortfolioId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    InstrumentId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    ValidationError:
+      description: The request was understood but rejected
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [validation_error] }
+            message: { type: string }
+    Instrument:
+      type: object
+      required: [id, kind, symbol, name, currency]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [stock, etf, cash] }
+        symbol: { type: string }
+        name: { type: string }
+        isin: { type: string }
+        exchange: { type: string }
+        currency: { type: string, examples: [EUR, USD, GBP, CHF] }
+        provider: { type: string }
+        providerSymbol: { type: string }
+        region: { type: string }
+        country: { type: string }
+        sector: { type: string }
+        companyKey: { type: string }
+    AddInstrumentRequest:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: Yahoo Finance ticker, e.g. VWCE.DE }
+        kind: { type: string, enum: [etf, stock], description: Optional override; otherwise inferred from the provider }
+        isin: { type: string, description: Optional 12-character ISIN; when omitted for an ETF, Portsim resolves it from justETF by ticker }
+        name: { type: string }
+    ISINProfileListing:
+      type: object
+      properties:
+        code: { type: string, examples: [xetr] }
+        exchange: { type: string, examples: [XETRA] }
+        currency: { type: string, examples: [EUR] }
+        ticker: { type: string, examples: [EXS2] }
+        reuters: { type: string, examples: [TECDAXEX.DE] }
+    ISINProfile:
+      type: object
+      required: [isin, name, ticker, listings]
+      properties:
+        isin: { type: string }
+        name: { type: string }
+        ticker: { type: string }
+        listings:
+          type: array
+          items: { $ref: "#/components/schemas/ISINProfileListing" }
+    ISINMatch:
+      type: object
+      required: [matched, tickerMatched, nameScore]
+      properties:
+        matched: { type: boolean, description: True when a ticker/listing matches AND the fund name is sufficiently similar }
+        tickerMatched: { type: boolean }
+        nameScore: { type: number, description: Fraction of shared meaningful name tokens in the shorter fund name }
+        basis: { type: string, enum: [ticker, "ticker and name"] }
+    ISINCheckResult:
+      type: object
+      required: [instrumentId, isin, valid, found, match]
+      properties:
+        instrumentId: { type: string, format: uuid }
+        isin: { type: string }
+        valid: { type: boolean, description: Format and check digit are valid }
+        found: { type: boolean, description: justETF returned a fund profile for this ISIN }
+        profile: { $ref: "#/components/schemas/ISINProfile" }
+        match: { $ref: "#/components/schemas/ISINMatch" }
+        message: { type: string }
+        error: { type: string }
+    ISINUpdateResult:
+      type: object
+      required: [instrument, warnings, check]
+      properties:
+        instrument: { $ref: "#/components/schemas/Instrument" }
+        warnings: { type: array, items: { type: string } }
+        check: { $ref: "#/components/schemas/ISINCheckResult" }
+    SearchItem:
+      type: object
+      required: [symbol, name, kind, source]
+      properties:
+        symbol: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [stock, etf, cash] }
+        exchange: { type: string }
+        isin: { type: string }
+        source: { type: string, enum: [local, yahoo, justetf] }
+        instrumentId: { type: string, format: uuid }
+        currency: { type: string }
+    HoldingWeight:
+      type: object
+      required: [instrumentId, weight]
+      properties:
+        instrumentId: { type: string, format: uuid }
+        weight: { type: number, description: Fraction of portfolio, 0.64 = 64% }
+    PortfolioHolding:
+      type: object
+      required: [instrument, weight]
+      properties:
+        instrument: { $ref: "#/components/schemas/Instrument" }
+        weight: { type: number }
+    Portfolio:
+      type: object
+      required: [id, name, baseCurrency, initialCapital, monthlyContribution, targetAmount, targetYears, projectionLookbackYears, projectionWindowMode, growthOverrides, revision, favorite, tags, holdings]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        baseCurrency: { type: string, examples: [EUR] }
+        initialCapital: { type: number }
+        monthlyContribution: { type: number }
+        targetAmount: { type: number }
+        targetYears: { type: integer, minimum: 1, maximum: 80 }
+        projectionLookbackYears: { type: integer, minimum: 0, maximum: 30, description: 0 means maximum available history; new portfolios default to 10 }
+        projectionWindowMode:
+          type: string
+          enum: [common, per_holding]
+          description: Common uses the same start/end dates for every historical holding; per_holding uses each fund's own history inside the lookback. New portfolios default to common; existing portfolios migrated to per_holding.
+        growthOverrides:
+          type: object
+          additionalProperties: { type: number }
+          description: instrumentId → annual growth override as a fraction
+        revision: { type: integer }
+        favorite: { type: boolean }
+        tags:
+          type: array
+          maxItems: 8
+          items: { type: string, maxLength: 24 }
+        holdings:
+          type: array
+          items: { $ref: "#/components/schemas/PortfolioHolding" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PortfolioInput:
+      type: object
+      required: [name, baseCurrency, initialCapital, monthlyContribution, targetAmount, targetYears, holdings]
+      properties:
+        name: { type: string, maxLength: 120 }
+        baseCurrency: { type: string, enum: [EUR, USD, GBP, CHF] }
+        initialCapital: { type: number, minimum: 0 }
+        monthlyContribution: { type: number, minimum: 0 }
+        targetAmount: { type: number, minimum: 0 }
+        targetYears: { type: integer, minimum: 1, maximum: 80 }
+        projectionLookbackYears:
+          type: integer
+          minimum: 0
+          maximum: 30
+          description: 0 means max available. On create omitted defaults to 10; on update omitted preserves the saved value.
+        projectionWindowMode:
+          type: string
+          enum: [common, per_holding]
+          description: On create omitted defaults to common; on update omitted preserves the saved value.
+        growthOverrides:
+          type: object
+          additionalProperties: { type: number }
+        revision:
+          type: integer
+          description: Required for updates; omitted/zero uses the latest revision for convenience
+        favorite:
+          type: boolean
+          description: Omit together with tags to keep existing presentation metadata on update
+        tags:
+          type: array
+          maxItems: 8
+          items: { type: string, maxLength: 24 }
+        holdings:
+          type: array
+          items: { $ref: "#/components/schemas/HoldingWeight" }
+          description: Positive weights summing to 1 (within 0.1 pp); empty on create means 100% cash
+    PerformanceResponse:
+      type: object
+      additionalProperties: true
+      required: [currency, initialCapital, series, annualReturns, metrics, warnings, mode, range, calculationVersion]
+      properties:
+        currency: { type: string }
+        initialCapital: { type: number }
+        series:
+          type: array
+          description: Daily points with value and drawdown
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              value: { type: number }
+              drawdown: { type: number }
+        annualReturns:
+          type: array
+          items:
+            type: object
+            properties:
+              year: { type: integer }
+              return: { type: number }
+        warnings: { type: array, items: { type: string } }
+        mode: { type: string, enum: [buy_and_hold, rebalanced] }
+        schedule: { type: string }
+        range: { type: string }
+        calculationVersion: { type: string }
+        metrics:
+          type: object
+          additionalProperties: true
+          properties:
+            startDate: { type: string, format: date }
+            endDate: { type: string, format: date }
+            years: { type: number }
+            startValue: { type: number }
+            endValue: { type: number }
+            totalReturn: { type: number }
+            cagr: { type: number }
+            avgAnnualReturn: { type: number }
+            volatility: { type: number }
+            maxDrawdown: { type: number }
+            bestYear: { type: integer }
+            bestYearReturn: { type: number }
+            worstYear: { type: integer }
+            worstYearReturn: { type: number }
+    ExposureResponse:
+      type: object
+      additionalProperties: true
+      required: [totalWeight, investedWeight, cashWeight, dimensions, snapshots, warnings]
+      properties:
+        totalWeight: { type: number }
+        investedWeight: { type: number }
+        cashWeight: { type: number }
+        dimensions:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              coverage: { type: number, description: Classified share of invested assets (0–1) }
+              unknownWeight: { type: number, description: Unclassified fraction of the total portfolio }
+              rows:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    label: { type: string }
+                    weight: { type: number, description: Fraction of the total portfolio }
+                    contributors:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          instrumentId: { type: string, format: uuid }
+                          symbol: { type: string }
+                          name: { type: string }
+                          weight: { type: number }
+        snapshots:
+          type: array
+          items:
+            type: object
+            properties:
+              instrumentId: { type: string, format: uuid }
+              symbol: { type: string }
+              name: { type: string }
+              asOfDate: { type: string, format: date }
+              source: { type: string }
+              holdingsCoverage: { type: number }
+              portfolioWeight: { type: number }
+        warnings: { type: array, items: { type: string } }
+    ProjectionRequest:
+      type: object
+      properties:
+        initialCapital: { type: number, minimum: 0 }
+        monthlyContribution: { type: number, minimum: 0 }
+        targetAmount: { type: number, minimum: 0 }
+        targetYears: { type: integer, minimum: 1, maximum: 80 }
+        lookbackYears: { type: integer, minimum: 0, maximum: 30, description: 0 = max available history }
+        windowMode:
+          type: string
+          enum: [common, per_holding]
+          description: Defaults to the saved portfolio setting when omitted.
+        growthOverrides:
+          type: object
+          additionalProperties: { type: number }
+    ProjectionResponse:
+      type: object
+      additionalProperties: true
+      required: [valid, inputs, projectedValue, surplus, requiredMonthlyContribution, alreadyOnTrack, monthlySeries, assumptions, missingAssumptions, warnings, calculationVersion]
+      properties:
+        valid: { type: boolean, description: False when a holding lacks sufficient history and no manual override is supplied }
+        inputs:
+          type: object
+          properties:
+            initialCapital: { type: number }
+            monthlyContribution: { type: number }
+            targetAmount: { type: number }
+            years: { type: integer }
+            lookbackYears: { type: integer }
+            windowMode: { type: string, enum: [common, per_holding] }
+        commonHistory:
+          type: [object, "null"]
+          description: Present only in common-window mode when at least one historical holding is evaluated. Years is the full available common span, not the selected lookback.
+          properties:
+            startDate: { type: string, format: date }
+            endDate: { type: string, format: date }
+            years: { type: number }
+            requestedYears: { type: integer, description: 0 means max available }
+            sufficient: { type: boolean }
+            appliedStartDate: { type: string, format: date, description: Start of the selected lookback within the common span; present when sufficient }
+            appliedEndDate: { type: string, format: date, description: End of the selected lookback within the common span; present when sufficient }
+            appliedYears: { type: number, description: Actual elapsed years in the applied common window }
+        portfolioGrowth:
+          type: [number, "null"]
+          description: Weighted average annual growth assumption
+        projectedValue: { type: number }
+        surplus: { type: number }
+        requiredMonthlyContribution: { type: number }
+        requiredAnnualReturn: { type: [number, "null"] }
+        alreadyOnTrack: { type: boolean }
+        monthlySeries:
+          type: array
+          items:
+            type: object
+            properties:
+              month: { type: integer }
+              label: { type: string, examples: ["2026-12"] }
+              value: { type: number }
+        assumptions:
+          type: array
+          items:
+            type: object
+            properties:
+              instrumentId: { type: string, format: uuid }
+              symbol: { type: string }
+              name: { type: string }
+              kind: { type: string }
+              weight: { type: number }
+              cagr: { type: [number, "null"] }
+              source: { type: string, enum: [historical, manual, cash, missing] }
+              availableYears: { type: number }
+              windowStart: { type: string, format: date, description: Applied lookback start; omitted for manual, cash or missing assumptions }
+              windowEnd: { type: string, format: date }
+              windowYears: { type: number }
+              sufficient: { type: boolean }
+              used: { type: boolean }
+              warning: { type: string }
+        missingAssumptions:
+          type: array
+          items: { type: string, format: uuid }
+        warnings: { type: array, items: { type: string } }
+        calculationVersion: { type: string }
+    HoldingOverviewRequest:
+      type: object
+      properties:
+        lookbackYears: { type: integer, minimum: 0, maximum: 30, description: Defaults to the saved portfolio lookback; 0 = max available }
+        windowMode: { type: string, enum: [common, per_holding], description: Defaults to the saved portfolio history window }
+        growthOverrides:
+          type: object
+          additionalProperties: { type: number }
+          description: Defaults to the saved portfolio overrides; pass the draft map to match an unsaved preview
+    HoldingOverviewResponse:
+      type: object
+      additionalProperties: true
+      required: [instrumentId, symbol, name, kind, currency, baseCurrency, fullHistory, growth, yearly, monthly, applied, warnings, calculationVersion]
+      properties:
+        instrumentId: { type: string, format: uuid }
+        symbol: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [stock, etf, cash] }
+        currency: { type: string }
+        baseCurrency: { type: string }
+        fullHistory:
+          type: object
+          description: Statistics over all available daily observations in base currency
+          properties:
+            startDate: { type: string, format: date }
+            endDate: { type: string, format: date }
+            years: { type: number }
+            cagr: { type: [number, "null"] }
+            maxDrawdown: { type: number, description: Most negative peak-to-trough return (0 or negative) }
+            observations: { type: integer }
+        growth:
+          type: array
+          description: Growth of 10,000 over full available history; empty for cash
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              value: { type: number }
+        yearly:
+          type: object
+          properties:
+            returns:
+              type: array
+              items:
+                type: object
+                properties:
+                  year: { type: integer }
+                  return: { type: number }
+            average: { type: number }
+            bestYear: { type: integer }
+            bestYearReturn: { type: number }
+            worstYear: { type: integer }
+            worstYearReturn: { type: number }
+            positiveYears: { type: integer }
+            totalYears: { type: integer }
+            positiveYearShare: { type: number }
+        monthly:
+          type: object
+          description: Month-end total-return statistics in base currency
+          properties:
+            average: { type: number }
+            bestMonth: { type: number }
+            bestMonthLabel: { type: string, examples: ["2023-06"] }
+            worstMonth: { type: number }
+            worstMonthLabel: { type: string, examples: ["2020-03"] }
+            positiveMonths: { type: integer }
+            totalMonths: { type: integer }
+            positiveMonthShare: { type: number }
+            volatility: { type: number, description: Sample standard deviation of monthly returns × √12 }
+            startMonth: { type: string, examples: ["2022-12"] }
+            endMonth: { type: string, examples: ["2024-12"] }
+            histogram:
+              type: array
+              description: Equal-width bins for the distribution of monthly returns; bin counts sum to totalMonths. Bin count is clamped to 8–18, or one bin when all returns are equal.
+              items:
+                type: object
+                properties:
+                  from: { type: number }
+                  to: { type: number }
+                  count: { type: integer }
+        applied:
+          type: object
+          description: Assumption and window the deterministic projection used for this holding
+          properties:
+            source: { type: string, enum: [historical, manual, cash, missing] }
+            cagr: { type: [number, "null"] }
+            windowStart: { type: string, format: date }
+            windowEnd: { type: string, format: date }
+            windowYears: { type: number }
+            availableYears: { type: number }
+            windowMode: { type: string, enum: [common, per_holding] }
+            warning: { type: string }
+        warnings: { type: array, items: { type: string } }
+        calculationVersion: { type: string }
+    SimulationRequest:
+      type: object
+      properties:
+        initialCapital: { type: number, minimum: 0 }
+        monthlyContribution: { type: number, minimum: 0 }
+        targetAmount: { type: number, minimum: 0 }
+        targetYears: { type: integer, minimum: 1, maximum: 80 }
+        lookbackYears: { type: integer, minimum: 0, maximum: 30, description: 0 = longest common history }
+    SimulationResponse:
+      type: object
+      additionalProperties: true
+      required: [available, inputs, monthly, histogram, targetProbability, singleMonthFallback, warnings, calculationVersion]
+      properties:
+        available: { type: boolean, description: False with a user-facing reason when common history is insufficient or the plan is cash-only }
+        reason: { type: string }
+        inputs:
+          type: object
+          properties:
+            initialCapital: { type: number }
+            monthlyContribution: { type: number }
+            targetAmount: { type: number }
+            years: { type: integer }
+            lookbackYears: { type: integer }
+            paths: { type: integer, examples: [5000] }
+            blockMonths: { type: integer, examples: [12], description: 1 when short history forces single-month draws }
+            rebalanceEveryMonths: { type: integer, examples: [12] }
+        window:
+          type: object
+          description: Applied common window
+          properties:
+            startDate: { type: string, format: date }
+            endDate: { type: string, format: date }
+            years: { type: number }
+            months: { type: integer, description: Number of common monthly returns sampled }
+        monthly:
+          type: array
+          description: Monthly percentile path from month 0 to the horizon
+          items:
+            type: object
+            properties:
+              month: { type: integer }
+              label: { type: string, examples: ["2026-12"] }
+              p10: { type: number }
+              p25: { type: number }
+              p50: { type: number }
+              p75: { type: number }
+              p90: { type: number }
+        histogram:
+          type: array
+          description: 40 equal-width bins of simulated ending values; counts sum to inputs.paths
+          items:
+            type: object
+            properties:
+              from: { type: number }
+              to: { type: number }
+              count: { type: integer }
+        terminal:
+          type: object
+          properties:
+            p10: { type: number }
+            p25: { type: number }
+            p50: { type: number }
+            p75: { type: number }
+            p90: { type: number }
+            min: { type: number }
+            max: { type: number }
+        targetProbability:
+          type: [number, "null"]
+          description: Share of paths whose ending value is at or above the target; null when no target amount is set
+        singleMonthFallback: { type: boolean, description: True when fewer than 24 common monthly returns forced single-month draws }
+        warnings: { type: array, items: { type: string } }
+        calculationVersion: { type: string }
+    CompareRequest:
+      type: object
+      required: [portfolioIds]
+      properties:
+        portfolioIds:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items: { type: string, format: uuid }
+        range: { type: string, enum: [1Y, 3Y, 5Y, 10Y, MAX, CUSTOM], default: 5Y }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        initialCapital: { type: number, default: 10000 }
+        baseCurrency: { type: string, enum: [EUR, USD, GBP, CHF], description: Defaults to the first portfolio's base currency }
+        mode: { type: string, enum: [buy_and_hold, rebalanced], default: buy_and_hold }
+        schedule: { type: string, enum: [monthly, quarterly, semiannual, annual] }
+        projection:
+          type: object
+          required: [monthlyContribution, targetAmount, years, lookbackYears]
+          properties:
+            monthlyContribution: { type: number, minimum: 0 }
+            targetAmount: { type: number, minimum: 0 }
+            years: { type: integer, minimum: 1, maximum: 80 }
+            lookbackYears: { type: integer, minimum: 0, maximum: 30, description: 0 uses each portfolio's longest available common history; positive values require that many years of history or the portfolio projection is returned as invalid with its reason }
+            windowMode: { type: string, enum: [common, per_holding], default: common, description: Applied to every portfolio in the comparison }
+        whatIf:
+          type: object
+          description: Temporary variant of a saved portfolio, included only in this comparison response (id "what-if").
+          required: [basePortfolioId, name, holdings]
+          properties:
+            basePortfolioId: { type: string, format: uuid }
+            name: { type: string, maxLength: 120 }
+            holdings:
+              type: array
+              items: { $ref: "#/components/schemas/HoldingWeight" }
+              description: Positive weights summing to 1 (within 0.1 pp)
+    CompareResponse:
+      type: object
+      additionalProperties: true
+      required: [currency, range, from, to, initialCapital, portfolios, notes, calculationVersion]
+      properties:
+        currency: { type: string }
+        range: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        initialCapital: { type: number }
+        notes: { type: array, items: { type: string } }
+        calculationVersion: { type: string }
+        portfolios:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              baseCurrency: { type: string }
+              performance: { $ref: "#/components/schemas/PerformanceResponse" }
+              exposure: { $ref: "#/components/schemas/ExposureResponse" }
+              projection: { $ref: "#/components/schemas/ProjectionResponse" }
+    TargetWeight:
+      type: object
+      required: [instrumentId, weight]
+      properties:
+        instrumentId: { type: string, format: uuid }
+        weight: { type: number, minimum: 0, maximum: 1 }
+    ExposureConstraint:
+      type: object
+      required: [dimension, label]
+      properties:
+        id: { type: string }
+        dimension: { type: string, enum: [region, country, sector, company] }
+        label: { type: string, description: Must match the exposure label (case-insensitive), e.g. "United States" }
+        minWeight: { type: [number, "null"], minimum: 0, maximum: 1 }
+        maxWeight: { type: [number, "null"], minimum: 0, maximum: 1 }
+    RebalancePolicy:
+      type: object
+      required: [portfolioId, schedule, bandType, bandValue, minTrade, costBps, targets, constraints]
+      properties:
+        portfolioId: { type: string, format: uuid }
+        schedule: { type: string, enum: [monthly, quarterly, semiannual, annual] }
+        bandType: { type: string, enum: [absolute, relative] }
+        bandValue: { type: number, description: Fraction — 0.05 = 5 pp for absolute, 0.25 = 25% for relative }
+        minTrade: { type: number, minimum: 0 }
+        costBps: { type: number, minimum: 0, maximum: 500 }
+        targets:
+          type: array
+          items: { $ref: "#/components/schemas/TargetWeight" }
+        constraints:
+          type: array
+          items: { $ref: "#/components/schemas/ExposureConstraint" }
+    ConstraintEvaluation:
+      type: object
+      required: [constraint, actualWeight, unknownWeight, coverage, status, message]
+      properties:
+        constraint: { $ref: "#/components/schemas/ExposureConstraint" }
+        actualWeight: { type: number }
+        unknownWeight: { type: number }
+        coverage: { type: number }
+        status: { type: string, enum: [ok, violation, unverified] }
+        message: { type: string }
+    RebalanceCheckResponse:
+      type: object
+      additionalProperties: true
+      required: [currency, value, rows, breached, breachedRows, targetGuardrails, currentGuardrails]
+      properties:
+        currency: { type: string }
+        value: { type: number }
+        asOf: { type: string, format: date }
+        schedule: { type: string }
+        bandType: { type: string }
+        bandValue: { type: number }
+        minTrade: { type: number }
+        costBps: { type: number }
+        breached: { type: boolean }
+        breachedRows: { type: array, items: { type: string } }
+        nextReviewDate: { type: string, format: date }
+        lastReviewDate: { type: string, format: date }
+        totalTurnover: { type: number }
+        estimatedCost: { type: number }
+        warnings: { type: array, items: { type: string } }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              instrumentId: { type: string, format: uuid }
+              symbol: { type: string }
+              name: { type: string }
+              kind: { type: string }
+              currentWeight: { type: number }
+              targetWeight: { type: number }
+              drift: { type: number, description: current − target (fraction; ×100 = percentage points) }
+              breached: { type: boolean }
+              action: { type: string, enum: [Buy, Sell, Hold] }
+              tradeAmount: { type: number, description: Signed amount in portfolio base currency; positive = buy }
+              approxShares: { type: number }
+              belowMinimum: { type: boolean }
+        targetGuardrails:
+          type: array
+          items: { $ref: "#/components/schemas/ConstraintEvaluation" }
+        currentGuardrails:
+          type: array
+          items: { $ref: "#/components/schemas/ConstraintEvaluation" }
+        targetExposureWarnings: { type: array, items: { type: string } }
+    SimulationResponse:
+      type: object
+      additionalProperties: true
+      required: [currency, initialValue, from, to, schedule, bandType, bandValue, series, events, summary, finalWeights, warnings]
+      properties:
+        currency: { type: string }
+        initialValue: { type: number }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        schedule: { type: string }
+        bandType: { type: string, enum: [absolute, relative] }
+        bandValue: { type: number }
+        series:
+          type: array
+          description: Daily maximum drift from target; values reset toward target on rebalance dates.
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              maxDrift: { type: number, description: Fraction; ×100 = percentage points }
+              value: { type: number }
+        warnings: { type: array, items: { type: string } }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              value: { type: number }
+              maxDriftBefore: { type: number }
+              breachedRows: { type: array, items: { type: string } }
+              turnover: { type: number }
+              estimatedCost: { type: number }
+              trades:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    instrumentId: { type: string, format: uuid }
+                    symbol: { type: string }
+                    name: { type: string }
+                    action: { type: string, enum: [Buy, Sell] }
+                    amount: { type: number }
+                    weightBefore: { type: number }
+                    weightTarget: { type: number }
+        summary:
+          type: object
+          properties:
+            startValue: { type: number }
+            endValue: { type: number }
+            rebalanceCount: { type: integer }
+            totalTurnover: { type: number }
+            estimatedCost: { type: number }
+            finalMaxDrift: { type: number }
+            averageDaysBetween: { type: [number, "null"] }
+        finalWeights:
+          type: array
+          items:
+            type: object
+            properties:
+              instrumentId: { type: string, format: uuid }
+              symbol: { type: string }
+              name: { type: string }
+              weight: { type: number }
+              targetWeight: { type: number }
+              drift: { type: number }
+    DataStatusItem:
+      type: object
+      required: [instrument, barCount]
+      properties:
+        instrument: { $ref: "#/components/schemas/Instrument" }
+        barCount: { type: integer }
+        firstDate: { type: string, format: date }
+        lastDate: { type: string, format: date }
+        lastFetched: { type: string, format: date-time }
+        snapshotDate: { type: string, format: date }
+        snapshotSource: { type: string }
+        snapshotCoverage: { type: number }
+        snapshotFetched: { type: string, format: date-time }
+        compositionStatus:
+          type: string
+          enum: [loaded, missing_isin, not_loaded]
+          description: For ETFs, why composition is or is not available
