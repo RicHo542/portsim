@@ -244,6 +244,7 @@ make docker-ps     Container health
 make psql          Open psql in the Postgres container
 make reset-data    Delete the data volume (DESTRUCTIVE)
 make dev           Native API + Hono, Postgres in Docker
+make dev-stop      Stop what make dev started (native processes + Postgres)
 make db-up         Start only Postgres
 make api           Run the Go API natively
 make seed          Seed demo data into an empty DB

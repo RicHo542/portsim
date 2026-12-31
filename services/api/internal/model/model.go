@@ -31,10 +31,15 @@ type FXRate struct {
 }
 
 type ETFHolding struct {
-	Name   string  `json:"name"`
-	ISIN   string  `json:"isin,omitempty"`
-	Weight float64 `json:"weight"`
-	Rank   int     `json:"rank"`
+	Name       string  `json:"name"`
+	ISIN       string  `json:"isin,omitempty"`
+	Ticker     string  `json:"ticker,omitempty"`
+	Country    string  `json:"country,omitempty"`
+	Sector     string  `json:"sector,omitempty"`
+	AssetClass string  `json:"assetClass,omitempty"`
+	Currency   string  `json:"currency,omitempty"`
+	Weight     float64 `json:"weight"`
+	Rank       int     `json:"rank"`
 }
 
 type ETFExposureValue struct {
@@ -50,6 +55,7 @@ type ETFSnapshot struct {
 	Source           string             `json:"source"`
 	SourceURL        string             `json:"sourceUrl,omitempty"`
 	HoldingsCoverage float64            `json:"holdingsCoverage"`
+	HoldingsComplete bool               `json:"holdingsComplete"`
 	FetchedAt        time.Time          `json:"fetchedAt"`
 	Holdings         []ETFHolding       `json:"holdings"`
 	Exposures        []ETFExposureValue `json:"exposures"`

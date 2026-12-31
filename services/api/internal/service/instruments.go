@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"portsim/api/internal/analytics"
@@ -17,10 +18,11 @@ import (
 )
 
 type Service struct {
-	Store  *store.Store
-	Yahoo  *market.Yahoo
-	ETF    *etf.Client
-	Logger *slog.Logger
+	Store       *store.Store
+	Yahoo       *market.Yahoo
+	ETF         *etf.Client
+	Composition CompositionResolver
+	Logger      *slog.Logger
 }
 
 type SearchItem struct {
@@ -444,24 +446,61 @@ func (s *Service) RefreshInstrument(ctx context.Context, id string) ([]string, e
 	return warnings, nil
 }
 
-// RefreshAll refreshes every non-cash instrument. Failures are collected as warnings.
+// RefreshAll refreshes every non-cash instrument with a small worker pool so a
+// full refresh of issuer holdings and price history does not exceed HTTP or
+// proxy request timeouts. Results keep the catalogue order; failures are
+// collected as warnings.
 func (s *Service) RefreshAll(ctx context.Context) ([]string, error) {
 	instruments, err := s.Store.ListInstruments(ctx, "", false)
 	if err != nil {
 		return nil, err
 	}
+	type result struct {
+		idx      int
+		warnings []string
+		err      error
+	}
+	const workers = 5
+	results := make([]result, len(instruments))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				in := instruments[i]
+				if in.Kind == "cash" {
+					results[i] = result{idx: i}
+					continue
+				}
+				if ctx.Err() != nil {
+					results[i] = result{idx: i, err: ctx.Err()}
+					continue
+				}
+				warnings, err := s.RefreshInstrument(ctx, in.ID)
+				results[i] = result{idx: i, warnings: warnings, err: err}
+			}
+		}()
+	}
+	for i := range instruments {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+
 	warnings := make([]string, 0)
 	for i := range instruments {
 		in := instruments[i]
 		if in.Kind == "cash" {
 			continue
 		}
-		w, err := s.RefreshInstrument(ctx, in.ID)
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("%s: %v", in.Symbol, err))
+		r := results[i]
+		if r.err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s: %v", in.Symbol, r.err))
 			continue
 		}
-		warnings = append(warnings, w...)
+		warnings = append(warnings, r.warnings...)
 	}
 	return warnings, nil
 }
@@ -475,6 +514,7 @@ type DataStatusItem struct {
 	SnapshotDate      string           `json:"snapshotDate,omitempty"`
 	SnapshotSource    string           `json:"snapshotSource,omitempty"`
 	SnapshotCoverage  float64          `json:"snapshotCoverage,omitempty"`
+	HoldingsComplete  bool             `json:"holdingsComplete,omitempty"`
 	SnapshotFetched   *time.Time       `json:"snapshotFetched,omitempty"`
 	CompositionStatus string           `json:"compositionStatus,omitempty"`
 }
@@ -494,7 +534,7 @@ func (s *Service) DataStatus(ctx context.Context) (DataStatusResponse, error) {
 		item := DataStatusItem{
 			Instrument: st.Instrument, BarCount: st.BarCount, FirstDate: st.FirstDate, LastDate: st.LastDate,
 			LastFetched: st.LastFetched, SnapshotDate: st.SnapshotDate, SnapshotSource: st.SnapshotSource,
-			SnapshotCoverage: st.SnapshotCoverage, SnapshotFetched: st.SnapshotFetched,
+			SnapshotCoverage: st.SnapshotCoverage, HoldingsComplete: st.SnapshotComplete, SnapshotFetched: st.SnapshotFetched,
 		}
 		if st.Instrument.Kind == "etf" {
 			switch {

@@ -40,7 +40,9 @@ fi
 
 TMP_DIR="$ROOT/.tmp"
 BIN="$TMP_DIR/portsim-api"
+PIDS_FILE="$TMP_DIR/dev-pids"
 mkdir -p "$TMP_DIR"
+rm -f "$PIDS_FILE"
 echo "Building Go API..."
 (cd services/api && go build -o "$BIN" ./cmd/api)
 
@@ -53,6 +55,7 @@ cleanup() {
   for pid in "$WEB_PID" "$BUILD_PID" "$API_PID"; do
     if [ -n "$pid" ]; then kill "$pid" >/dev/null 2>&1 || true; fi
   done
+  rm -f "$PIDS_FILE"
   wait >/dev/null 2>&1 || true
 }
 trap cleanup INT TERM EXIT
@@ -60,6 +63,7 @@ trap cleanup INT TERM EXIT
 echo "Starting API on :$API_PORT (first start seeds demo data)..."
 DATABASE_URL="$DATABASE_URL" PORT="$API_PORT" SEED_DEMO="${SEED_DEMO:-true}" "$BIN" &
 API_PID=$!
+printf '%s\n' "$API_PID" >> "$PIDS_FILE"
 
 healthy=0
 for _ in $(seq 1 300); do
@@ -83,10 +87,12 @@ echo "Building web client..."
 (cd apps/web && bun run build >/dev/null)
 (cd apps/web && exec bun run build:watch) &
 BUILD_PID=$!
+printf '%s\n' "$BUILD_PID" >> "$PIDS_FILE"
 
 echo "Starting Hono server on :${WEB_PORT}..."
 (cd apps/web && API_URL="http://localhost:${API_PORT}" PORT="$WEB_PORT" exec bun server/index.ts) &
 WEB_PID=$!
+printf '%s\n' "$WEB_PID" >> "$PIDS_FILE"
 
 echo
 echo "  Portsim (native dev) -> http://localhost:${WEB_PORT}"

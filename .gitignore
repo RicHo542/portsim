@@ -1,7 +1,7 @@
 idea.md
 initial_plan.md
 
-api/
+./api/
 # dependencies and build output
 node_modules/
 dist/

@@ -12,7 +12,7 @@ DATABASE_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(DB_
 CHROME_PATH ?=
 
 .PHONY: help install db-up docker-up docker-down docker-logs docker-ps psql reset-data \
-	api web web-build web-dev dev seed test test-go test-web test-live refresh-justetf-fixtures typecheck build fmt tidy clean smoke
+	api web web-build web-dev dev dev-stop seed test test-go test-web test-live refresh-justetf-fixtures typecheck build fmt tidy clean smoke
 
 help:
 	@echo "Portsim — common commands"
@@ -26,6 +26,7 @@ help:
 	@echo "  make reset-data    Stop containers and DELETE the Postgres/portfolio volume"
 	@echo ""
 	@echo "  make dev           Run API + Hono/web natively, Postgres in Compose (needs Bun + Go)"
+	@echo "  make dev-stop      Stop what 'make dev' started (native processes + Postgres container)"
 	@echo "  make db-up         Start only the Postgres container"
 	@echo "  make api           Run the Go API natively against the Compose Postgres"
 	@echo "  make seed          Backfill the demo universe into an empty database"
@@ -92,6 +93,9 @@ web-dev: web-build
 dev:
 	API_PORT='$(API_PORT)' WEB_PORT='$(WEB_PORT)' DB_PORT='$(DB_PORT)' DATABASE_URL='$(DATABASE_URL)' ./scripts/dev.sh
 
+dev-stop:
+	./scripts/stop-dev.sh
+
 test: test-go test-web
 
 test-go:
@@ -102,6 +106,7 @@ test-web:
 
 test-live:
 	cd services/api && JUSTETF_LIVE=1 go test ./internal/etf -run TestJustETFCompat -v
+	cd services/api && COMPOSITION_LIVE=1 go test ./internal/composition/stack -run TestLiveStack -v
 
 refresh-justetf-fixtures:
 	./scripts/refresh-justetf-fixtures.sh

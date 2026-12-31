@@ -11,8 +11,14 @@ import (
 	"time"
 
 	"portsim/api/internal/analytics"
+	"portsim/api/internal/composition"
 	"portsim/api/internal/model"
 )
+
+// CompositionResolver runs the ordered provider pipeline for an instrument.
+type CompositionResolver interface {
+	Resolve(ctx context.Context, req composition.Request) (composition.Resolution, error)
+}
 
 // ImportCompositionCSV imports ETF exposure rows. CSV columns:
 // dimension,label,weight_percent[,isin] where dimension is country|sector|company.
@@ -152,33 +158,54 @@ func parseCSVWeight(raw string, lineNo int) (float64, error) {
 	return weight, nil
 }
 
-// refreshComposition fetches, validates and stores the latest justETF
-// composition snapshot for an ETF. Fetch validates the page before returning,
-// so a failure here never touches the last good snapshot; the returned warning
-// says what is still in use.
+// refreshComposition resolves composition through the provider pipeline
+// (issuer full holdings first, justETF last), validates it, and stores the
+// best snapshot. A failed or rejected provider answer never touches the last
+// good snapshot; returned warnings say what is still in use and whether the
+// stored composition is only partial.
 func (s *Service) refreshComposition(ctx context.Context, in *model.Instrument) []string {
 	if in.ISIN == "" {
 		return []string{fmt.Sprintf("%s has no ISIN and no matching justETF fund was found by ticker (US-domiciled funds are not covered by justETF). Use Edit on the Data page to add an ISIN manually, or import a composition CSV.", in.Symbol)}
 	}
-	snapshot, err := s.ETF.Fetch(ctx, in.ISIN)
+	if s.Composition == nil {
+		return []string{fmt.Sprintf("Composition resolver is not configured for %s (%s); %s.", in.Symbol, in.ISIN, s.retainedSnapshotClause(ctx, in.ID))}
+	}
+	res, err := s.Composition.Resolve(ctx, composition.Request{Instrument: *in})
 	if err != nil {
-		return []string{fmt.Sprintf("justETF composition refresh failed for %s (%s): %v; %s.", in.Symbol, in.ISIN, err, s.retainedSnapshotClause(ctx, in.ID))}
+		return []string{fmt.Sprintf("Composition refresh failed for %s (%s): %v; %s.", in.Symbol, in.ISIN, err, s.retainedSnapshotClause(ctx, in.ID))}
 	}
+	snapshot := res.Snapshot
 	snapshot.InstrumentID = in.ID
-	if existing, err := s.Store.GetLatestSnapshot(ctx, in.ID); err == nil && shouldKeepExistingSnapshot(existing, snapshot) {
-		return []string{fmt.Sprintf("justETF returned an older composition snapshot for %s (%s) as of %s; keeping snapshot from %s.", in.Symbol, in.ISIN, snapshot.AsOfDate, existing.AsOfDate)}
+	if existing, err := s.Store.GetLatestSnapshot(ctx, in.ID); err == nil && shouldKeepExistingSnapshot(existing, &snapshot) {
+		return []string{fmt.Sprintf("%s returned an older or less complete composition snapshot for %s (%s) as of %s; keeping snapshot from %s.", snapshot.Source, in.Symbol, in.ISIN, snapshot.AsOfDate, existing.AsOfDate)}
 	}
-	if _, err := s.Store.SaveSnapshot(ctx, *snapshot); err != nil {
+	if _, err := s.Store.SaveSnapshot(ctx, snapshot); err != nil {
 		return []string{fmt.Sprintf("Could not save ETF composition for %s: %v; %s.", in.Symbol, err, s.retainedSnapshotClause(ctx, in.ID))}
+	}
+	if !res.Satisfied {
+		return []string{fmt.Sprintf(
+			"Stored partial composition for %s (%s) from %s: country %.0f%%, sector %.0f%%, company %.0f%% coverage; no full issuer holdings file was available.",
+			in.Symbol, in.ISIN, snapshot.Source,
+			res.Assessment.CountryCoverage*100, res.Assessment.SectorCoverage*100, res.Assessment.CompanyCoverage*100,
+		)}
 	}
 	return nil
 }
 
-// shouldKeepExistingSnapshot prevents an older justETF page from replacing a
-// newer stored snapshot.
+// shouldKeepExistingSnapshot prevents an older or less complete snapshot from
+// replacing a better stored one: a full issuer file always beats a partial
+// justETF snapshot; within the same completeness the newer as-of date wins.
 func shouldKeepExistingSnapshot(existing, incoming *model.ETFSnapshot) bool {
-	return existing != nil && incoming != nil &&
-		existing.AsOfDate != "" && incoming.AsOfDate != "" &&
+	if existing == nil || incoming == nil {
+		return false
+	}
+	if existing.HoldingsComplete && !incoming.HoldingsComplete {
+		return true
+	}
+	if !existing.HoldingsComplete && incoming.HoldingsComplete {
+		return false
+	}
+	return existing.AsOfDate != "" && incoming.AsOfDate != "" &&
 		incoming.AsOfDate < existing.AsOfDate
 }
 

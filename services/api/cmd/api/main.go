@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"portsim/api/internal/composition/stack"
 	"portsim/api/internal/config"
 	"portsim/api/internal/etf"
 	"portsim/api/internal/httpapi"
@@ -41,8 +42,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	etfClient := etf.NewClient()
 	svc := &service.Service{
-		Store: st, Yahoo: market.NewYahoo(), ETF: etf.NewClient(), Logger: logger,
+		Store: st, Yahoo: market.NewYahoo(), ETF: etfClient,
+		Composition: stack.New(etfClient, logger), Logger: logger,
 	}
 
 	if cfg.SeedDemo {

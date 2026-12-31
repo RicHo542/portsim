@@ -93,8 +93,7 @@ func (a *exposureAccumulator) add(dim, key, label string, weight float64, contri
 	}
 	c := byInst[contributor.InstrumentID]
 	if c == nil {
-		cc := contributor
-		c = &cc
+		c = &ExposureContributor{InstrumentID: contributor.InstrumentID, Symbol: contributor.Symbol, Name: contributor.Name}
 		byInst[contributor.InstrumentID] = c
 	}
 	c.Weight += weight
@@ -189,7 +188,7 @@ func ComputeExposure(holdings []ExposureHolding) ExposureResult {
 				holdingsKnown += share
 			}
 			known["company"] += holdingsKnown
-			if snap.HoldingsCoverage < 0.999 {
+			if !snap.HoldingsComplete && snap.HoldingsCoverage < 0.999 {
 				res.Warnings = append(res.Warnings, fmt.Sprintf("%s company exposure covers %.0f%% of the fund (top holdings only).", inst.Symbol, snap.HoldingsCoverage*100))
 			}
 			// Sector known weight is tracked from sector rows directly.

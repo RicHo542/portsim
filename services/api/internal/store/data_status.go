@@ -17,6 +17,7 @@ type DataStat struct {
 	SnapshotDate     string
 	SnapshotSource   string
 	SnapshotCoverage float64
+	SnapshotComplete bool
 	SnapshotFetched  *time.Time
 }
 
@@ -33,9 +34,9 @@ func (s *Store) DataStatus(ctx context.Context) ([]DataStat, error) {
 			FROM price_bars WHERE instrument_id::text=$1`, in.ID).Scan(&st.BarCount, &st.FirstDate, &st.LastDate, &st.LastFetched)
 		if in.Kind == "etf" {
 			_ = s.Pool.QueryRow(ctx, `
-				SELECT COALESCE(to_char(as_of_date,'YYYY-MM-DD'),''), source, holdings_coverage, fetched_at
+				SELECT COALESCE(to_char(as_of_date,'YYYY-MM-DD'),''), source, holdings_coverage, holdings_complete, fetched_at
 				FROM etf_snapshots WHERE instrument_id::text=$1 ORDER BY fetched_at DESC LIMIT 1`, in.ID).
-				Scan(&st.SnapshotDate, &st.SnapshotSource, &st.SnapshotCoverage, &st.SnapshotFetched)
+				Scan(&st.SnapshotDate, &st.SnapshotSource, &st.SnapshotCoverage, &st.SnapshotComplete, &st.SnapshotFetched)
 		}
 		out = append(out, st)
 	}

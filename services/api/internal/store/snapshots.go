@@ -23,16 +23,17 @@ func (s *Store) SaveSnapshot(ctx context.Context, snap model.ETFSnapshot) (strin
 	}
 	var id string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO etf_snapshots (instrument_id, as_of_date, source, source_url, holdings_coverage)
-		VALUES ($1::uuid, $2::date, $3, $4, $5) RETURNING id::text`,
-		snap.InstrumentID, asOf, snap.Source, snap.SourceURL, snap.HoldingsCoverage).Scan(&id)
+		INSERT INTO etf_snapshots (instrument_id, as_of_date, source, source_url, holdings_coverage, holdings_complete)
+		VALUES ($1::uuid, $2::date, $3, $4, $5, $6) RETURNING id::text`,
+		snap.InstrumentID, asOf, snap.Source, snap.SourceURL, snap.HoldingsCoverage, snap.HoldingsComplete).Scan(&id)
 	if err != nil {
 		return "", err
 	}
 	for _, h := range snap.Holdings {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO etf_holdings (snapshot_id, name, isin, weight, rank)
-			VALUES ($1::uuid, $2, $3, $4, $5)`, id, h.Name, h.ISIN, h.Weight, h.Rank); err != nil {
+			INSERT INTO etf_holdings (snapshot_id, name, isin, ticker, country, sector, asset_class, currency, weight, rank)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			id, h.Name, h.ISIN, h.Ticker, h.Country, h.Sector, h.AssetClass, h.Currency, h.Weight, h.Rank); err != nil {
 			return "", err
 		}
 	}
@@ -55,10 +56,10 @@ func (s *Store) GetLatestSnapshot(ctx context.Context, instrumentID string) (*mo
 	snap := model.ETFSnapshot{InstrumentID: instrumentID}
 	var asOf *time.Time
 	err := s.Pool.QueryRow(ctx, `
-		SELECT id::text, as_of_date, source, source_url, holdings_coverage, fetched_at
+		SELECT id::text, as_of_date, source, source_url, holdings_coverage, holdings_complete, fetched_at
 		FROM etf_snapshots WHERE instrument_id::text=$1
 		ORDER BY fetched_at DESC, id DESC LIMIT 1`, instrumentID).
-		Scan(&snap.ID, &asOf, &snap.Source, &snap.SourceURL, &snap.HoldingsCoverage, &snap.FetchedAt)
+		Scan(&snap.ID, &asOf, &snap.Source, &snap.SourceURL, &snap.HoldingsCoverage, &snap.HoldingsComplete, &snap.FetchedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -69,13 +70,13 @@ func (s *Store) GetLatestSnapshot(ctx context.Context, instrumentID string) (*mo
 		snap.AsOfDate = asOf.Format("2006-01-02")
 	}
 
-	rows, err := s.Pool.Query(ctx, `SELECT name, isin, weight, rank FROM etf_holdings WHERE snapshot_id=$1::uuid ORDER BY rank`, snap.ID)
+	rows, err := s.Pool.Query(ctx, `SELECT name, isin, ticker, country, sector, asset_class, currency, weight, rank FROM etf_holdings WHERE snapshot_id=$1::uuid ORDER BY rank`, snap.ID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var h model.ETFHolding
-		if err := rows.Scan(&h.Name, &h.ISIN, &h.Weight, &h.Rank); err != nil {
+		if err := rows.Scan(&h.Name, &h.ISIN, &h.Ticker, &h.Country, &h.Sector, &h.AssetClass, &h.Currency, &h.Weight, &h.Rank); err != nil {
 			rows.Close()
 			return nil, err
 		}

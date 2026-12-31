@@ -214,6 +214,23 @@ func TestExposureLookThroughAndOverlap(t *testing.T) {
 	if len(apple.Contributors) != 2 {
 		t.Fatalf("Apple contributors = %d, want 2 (ETF + direct)", len(apple.Contributors))
 	}
+	appleContribTotal := 0.0
+	for _, c := range apple.Contributors {
+		appleContribTotal += c.Weight
+	}
+	approx(t, "Apple contributor weight total", appleContribTotal, 0.36, 1e-9)
+	// Contributors in every row must add up to the row weight (no double counting).
+	for dimName, dim := range res.Dimensions {
+		for _, row := range dim.Rows {
+			total := 0.0
+			for _, c := range row.Contributors {
+				total += c.Weight
+			}
+			if math.Abs(total-row.Weight) > 1e-9 {
+				t.Fatalf("%s/%s contributors sum to %.6f, want row weight %.6f", dimName, row.Label, total, row.Weight)
+			}
+		}
+	}
 	// Sector known: ETF Tech 0.36 + stock 0.3 = 0.66 (ETF Other excluded).
 	sector := res.Dimensions["sector"]
 	approx(t, "sector unknown", sector.UnknownWeight, 0.24, 1e-9)
@@ -269,6 +286,29 @@ func TestExposureOtherInstrumentUnclassified(t *testing.T) {
 		if r.Label == "EUWAX Gold II" {
 			t.Fatalf("other instrument must not appear as its own company: %+v", res.Dimensions["company"].Rows)
 		}
+	}
+}
+
+func TestExposureFullHoldingsNoTopHoldingsWarning(t *testing.T) {
+	snap := &model.ETFSnapshot{
+		AsOfDate: "2026-12-30", Source: "ishares", HoldingsComplete: true, HoldingsCoverage: 0.99,
+		Holdings: []model.ETFHolding{{Name: "Apple", Weight: 0.05, Rank: 1}},
+		Exposures: []model.ETFExposureValue{
+			{Dimension: "country", Label: "United States", Weight: 0.70},
+			{Dimension: "sector", Label: "Technology", Weight: 0.30},
+		},
+	}
+	res := ComputeExposure([]ExposureHolding{{Instrument: model.Instrument{ID: "x", Symbol: "FULL", Name: "Full ETF", Kind: "etf"}, Weight: 1, Snapshot: snap}})
+	for _, w := range res.Warnings {
+		if w != "" {
+			t.Fatalf("complete holdings must not produce a top-holding coverage warning, got %q", w)
+		}
+	}
+	snap.HoldingsComplete = false
+	snap.HoldingsCoverage = 0.25
+	res = ComputeExposure([]ExposureHolding{{Instrument: model.Instrument{ID: "x", Symbol: "TOP10", Name: "Top10 ETF", Kind: "etf"}, Weight: 1, Snapshot: snap}})
+	if len(res.Warnings) == 0 {
+		t.Fatal("partial holdings should keep the top-holdings warning")
 	}
 }
 

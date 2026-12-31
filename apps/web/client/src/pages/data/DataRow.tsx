@@ -17,6 +17,22 @@ import type { DataStatusItem } from "../../types";
 import { fmtDate, fmtDateTime, fmtPct, instrumentKindLabel } from "../../format";
 import { instrumentKindStyle } from "../../theme";
 
+const SNAPSHOT_SOURCE_LABELS: Record<string, string> = {
+  justetf: "justETF",
+  ishares: "iShares",
+  xtrackers: "Xtrackers",
+  amundi: "Amundi",
+  spdr: "SPDR",
+  invesco: "Invesco",
+  vanguard: "Vanguard",
+  csv: "CSV",
+};
+
+function snapshotSourceLabel(source?: string): string {
+  if (!source) return "";
+  return SNAPSHOT_SOURCE_LABELS[source.toLowerCase()] ?? source.toUpperCase();
+}
+
 interface Props {
   item: DataStatusItem;
   refreshing: boolean;
@@ -102,10 +118,11 @@ export default function DataRow({ item, refreshing, deleting, onRefresh, onEdit,
                 <Typography variant="caption" sx={{ fontWeight: 700 }}>
                   as of {fmtDate(item.snapshotDate)}
                 </Typography>
-                <Chip label={item.snapshotSource === "justetf" ? "justETF" : (item.snapshotSource ?? "").toUpperCase()} size="small" sx={{ height: 20, fontSize: "0.62rem" }} />
+                <Chip label={snapshotSourceLabel(item.snapshotSource)} size="small" sx={{ height: 20, fontSize: "0.62rem" }} />
+                {item.holdingsComplete ? <Chip label="Full holdings" size="small" color="success" variant="outlined" sx={{ height: 20, fontSize: "0.62rem" }} /> : null}
               </Stack>
               <Typography variant="caption" color="text.secondary" className="tabular">
-                company coverage {item.snapshotCoverage != null ? fmtPct(item.snapshotCoverage, 1) : "—"}
+                {item.holdingsComplete ? "complete holdings list" : `company coverage ${item.snapshotCoverage != null ? fmtPct(item.snapshotCoverage, 1) : "—"}`}
               </Typography>
             </>
           ) : !i.isin || item.compositionStatus === "missing_isin" ? (

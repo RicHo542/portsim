@@ -527,6 +527,7 @@ export interface DataStatusItem {
   snapshotDate?: string;
   snapshotSource?: string;
   snapshotCoverage?: number;
+  holdingsComplete?: boolean;
   snapshotFetched?: string;
   compositionStatus?: "loaded" | "missing_isin" | "not_loaded";
 }

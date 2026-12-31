@@ -67,5 +67,8 @@ app.get("*", async (c) => {
 
 export default {
   port: Number(process.env.PORT ?? 3000),
+  // "Refresh all data" can take longer than Bun's default 10s idle timeout
+  // while issuer full-holdings files are downloaded.
+  idleTimeout: 240,
   fetch: app.fetch,
 };
